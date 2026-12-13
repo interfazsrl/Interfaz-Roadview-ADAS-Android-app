@@ -1,0 +1,55 @@
+Interfaz RoadView 0.4.5
+
+YOLOX (Megvii), Apache License 2.0
+https://github.com/Megvii-BaseDetection/YOLOX
+
+Preconverted YOLOX Nano and Tiny detection weights for ncnn
+https://github.com/FeiGeChuanShu/ncnn-android-yolox/tree/1466f992d9a04b268ae6af2de7e60001798bd4a9/app/src/main/assets
+Files are unchanged. These are general-purpose pretrained COCO models.
+
+ncnn 20261020 (Tencent)
+https://github.com/Tencent/ncnn
+See ncnn.txt for BSD and third-party notices.
+
+OpenCV 4.10.0, Apache License 2.0
+https://github.com/opencv/opencv
+Android library from org.opencv:opencv:4.10.0
+
+Android NDK r30, LLVM libc++ and OpenMP
+See the accompanying Android NDK and LLVM notices.
+
+RoadView includes two fitted appearance classifiers and a paint-candidate
+ranker fitted on Bucharest and DN7 footage, independent of the YOLOX weights. The motion tracker, lane estimator, in-lane selection and
+frame synchronization code are part of RoadView.
+
+In this experimental build, automatic labels from YOLOP (MIT) supplemented
+reviewed paint samples. YOLOP is used only by the offline training tool.
+https://github.com/hustvl/YOLOP
+Unpainted curbs use a separate geometric and appearance-based path search.
+All candidate paths are clipped to locally supported pavement before drawing.
+
+European traffic sign detector: dsilbermann/traffic_sign_detection_europe
+https://huggingface.co/dsilbermann/traffic_sign_detection_europe
+AGPL-3.0, supplied as a research model. See AGPL-3.0.txt.
+The original checkpoint is converted to ncnn at 320 pixels, with NMS and
+FP16 weight storage. Color and round neutral-face proposals are classified in four detailed tiles,
+alternating with full-scene scans. Runtime postprocessing and sign presentation are RoadView code.
+Original checkpoint SHA-256:
+990eb25834ede9b146d71d88f02ebc79d5087b874811ad117d24db2478bb1e04
+Conversion: Ultralytics 8.4.234, pnnx and ncnnoptimize.
+https://github.com/ultralytics/ultralytics/tree/v8.4.234
+
+Numeric confirmation: OpenCV Zoo CRNN EN 2021sep, Apache-2.0.
+https://github.com/opencv/opencv_zoo/tree/main/models/text_recognition_crnn
+See CRNN.txt. The model is unchanged. Readings require agreement across two crop margins;
+bounded vertical registration handles imprecise detector boxes.
+SHA-256 a84b1f6e11a65c2d733cb0cc1f014aae3f99051e3f11447dc282faa678eee544
+
+These visual detections are experimental. The model does not provide verified
+road rules or a certified driver-assistance function. No remote model or SDK is
+called by the application.
+
+RoadView 0.4.5 additionally separates stacked sign proposals and requires an
+independently read printed number before accepting an end-of-speed-limit event.
+Proposal shapes are never rendered as confirmed detections. No new vehicle or
+traffic-sign training weights were fitted in this update.

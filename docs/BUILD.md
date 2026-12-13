@@ -1,0 +1,45 @@
+# Build on Windows
+
+Install Android Studio or its command-line SDK, Android platform 36 and build-tools, and JDK 21. Set `JAVA_HOME` and `ANDROID_HOME` if they differ from the usual Android Studio locations. Allow several GB for the native dependencies and build cache.
+
+```powershell
+.\Setup-Native-Windows.ps1
+.\Build-Windows.ps1 -Lint
+```
+
+The setup script downloads checksum-verified NDK r30, ncnn 20261020 Android Vulkan and OpenCV 4.10.0 from their public upstream locations. The default build is a debug ARM64 APK at `app/build/outputs/apk/debug/app-debug.apk`. Model assets are included in this repository. No server or proprietary firmware is needed.
+
+A debug APK cannot update an official release signed with a different certificate. Use a separate test device or preserve existing data before choosing your own installation strategy; the build scripts do not uninstall applications.
+
+## Emulator
+
+Install Android Emulator and the Android 33 Google APIs x86_64 system image through SDK Manager, then:
+
+```powershell
+.\Build-Windows.ps1 -HostTest
+.\Start-Local-Emulator.ps1 -ShowWindow
+```
+
+The dedicated `InterfazRoadViewLab33` AVD uses two cores, 3 GB RAM and host GPU at serial `emulator-5564`. Install the debug APK explicitly on that serial and open a local video. `Stop-Local-Emulator.ps1` verifies the AVD name before stopping it.
+
+For automated video replay, the debug-only `.ReplayTest` activity reads `files/clip.mp4` inside the app's private directory. Push a test clip to `/data/local/tmp`, copy it with `adb -s emulator-5564 shell run-as com.interfaz.roadview`, then start the activity. Do not copy private footage into release assets.
+
+Use the GPU backend for x86_64 tests. The packaged ncnn CPU path has a known emulator instruction-set compatibility issue. Emulator throughput does not predict physical-device performance.
+
+## Native tests
+
+```powershell
+.\build-native.ps1 -Abi x86_64 -TestSource qa\sign_image_probe.cpp
+```
+
+This writes an Android executable under `build/windows/qa`. Copy it, `libopencv_java4.so`, `libc++_shared.so` and any required models to a dedicated emulator directory; set `LD_LIBRARY_PATH` to that directory. The sign-image probe accepts `MODEL_DIR MANIFEST MODE`, where manifest lines contain `group_id image_id image_path` and mode is `isolated` or `series`.
+
+Other native tests cover curved geometry, temporal paint style, departure pulses and sign state. Test binaries are not Windows programs.
+
+## Release signing
+
+`Build-Windows.ps1 -Release` produces an unsigned release unless the following environment variables are set: `ROADVIEW_KEYSTORE`, `ROADVIEW_KEY_ALIAS`, `ROADVIEW_STORE_PASSWORD`, and optionally `ROADVIEW_KEY_PASSWORD`. Use a private key store outside the checkout. Never put passwords in command arguments, source files or build logs. Official signing material is not distributed.
+
+## Windows Lane Lab
+
+Source is under `training/laptop-lab/package`. The release ZIP also contains teacher models and locked Python wheels. Read `GUIDE.md` inside that folder. Its native scanner can be rebuilt with a MinGW-w64 C++17 compiler from `native/adapter.cpp` using `-O2 -shared -static -static-libgcc -static-libstdc++ -Wl,--no-insert-timestamp -ldxgi -lole32 -luuid -o lane_scan.dll` (place the link libraries after the source argument). This adapter includes a small local image representation and does not link to an external OpenCV DLL. Preserve the GCC/MinGW notices.

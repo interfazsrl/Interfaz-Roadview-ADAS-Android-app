@@ -1,0 +1,53 @@
+# Interfaz RoadView
+
+<img src="docs/images/interfaz.png" alt="Interfaz" width="64">
+
+RoadView draws tracked vehicles, pedestrians, road boundaries and selected traffic signs over an Android camera or a local video. Lane Lab is its Windows companion for preparing and evaluating lane-training candidates from driving recordings.
+
+**Latest: RoadView 0.4.5 for Android and Lane Lab 1.3 for Windows.** Open **Releases** above to download both packages and their SHA-256 checksums.
+
+![RoadView lane ribbons and perspective panels during local video replay](docs/images/lane-replay.png)
+
+## Android
+
+1. Download `Interfaz-RoadView-0.4.5-arm64.apk` from the latest release.
+2. Install it on an ARM64 Android 10 or newer device and allow camera access.
+3. Choose **Camera** or **Video**. Open the hamburger menu for detection, lane, calibration and performance settings.
+
+No account, root, external computer or proprietary automotive SDK is required. Models run locally. Vulkan acceleration depends on the device; CPU mode is also available on physical ARM64 devices.
+
+![RoadView detection settings](docs/images/settings.png)
+
+- Cars, pedestrians, two-wheelers, trucks and buses have separate display options.
+- Vehicle-direction filtering and lead-vehicle selection are experimental.
+- Curved lane ribbons, adjacent boundaries and perspective panels are supported. Red indicates solid markings or a confirmed physical road edge; green indicates dashed markings; gray indicates uncertainty. Optional centering colors instead show relative lateral position.
+- Center and horizon calibration uses a draggable reference point. Save hides its guides.
+- Selected traffic signs appear at the top center. Speed values require a readable number.
+- **FPS** measures displayed frames. **AI/s** counts accepted new vehicle/person detector results each second; tracking can update between them. **ms** reports detector latency. These are different measurements.
+
+Disabling a displayed object category does not retrain the detector or make its remaining categories intrinsically more accurate. Some independent processing branches stop when their outputs are no longer needed; see [the architecture notes](docs/ARCHITECTURE.md).
+
+## Windows Lane Lab
+
+1. Download and extract `Interfaz-RoadView-Lane-Lab-1.3-Windows-x64.zip`.
+2. Install **64-bit Python 3.13**, including pip and Tcl/Tk, from [python.org](https://www.python.org/downloads/windows/).
+3. Run `Start.cmd` and select a video folder, or drop that folder onto the command.
+
+The first neural-training run downloads PyTorch and dependencies. Later processing can run offline. An NVIDIA GPU helps; CPU training is supported but slower. Use only recordings you are entitled to process.
+
+Automatic labels come from UFLDv2 and YOLOP, with consistency checks between mirrored and nearby frames. They reduce manual work but are not ground truth. Training exports are saved under `Workspace/neural-exports`. **Android 0.4.5 does not automatically load these neural exports.** They must be evaluated and integrated separately. [Lane Lab guide](docs/LANE-LAB.md).
+
+## Current limits
+
+This is an experimental visualization and research application, not a certified driving aid. It does not control steering or braking. Detections, road-edge interpretation and sign lifetimes can be wrong or missing. Nighttime direction filtering and end-of-overtaking signs remain difficult. Do not rely on its overlays for driving decisions.
+
+The [62-frame sign review](docs/SIGN-IMAGE-REVIEW.md) records current misses and delayed detections. No new vehicle or sign weights were trained for this publication. Screenshots are examples from replay, not an accuracy or device-performance benchmark.
+
+## Development
+
+- [Build on Windows](docs/BUILD.md)
+- [Architecture and model sources](docs/ARCHITECTURE.md)
+- [Contributor and AI instructions](AGENTS.md)
+- [Third-party notices](NOTICE.md)
+
+RoadView project code is provided under [AGPL-3.0](LICENSE). Third-party components retain their own licenses. The original Interfaz logo is included for project identification; do not redraw it or imply an unrelated product is an official Interfaz release.

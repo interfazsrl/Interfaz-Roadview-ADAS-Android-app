@@ -1,0 +1,436 @@
+[
+  {
+    "case": "case-001",
+    "series": "series-01",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-002",
+    "series": "series-01",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-003",
+    "series": "series-02",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-004",
+    "series": "series-03",
+    "first_scan": "No overtaking",
+    "within_eight_scans": "No overtaking",
+    "sequence_scan": "No overtaking"
+  },
+  {
+    "case": "case-005",
+    "series": "series-04",
+    "first_scan": "No overtaking",
+    "within_eight_scans": "No overtaking, Speed limit 30",
+    "sequence_scan": "No overtaking"
+  },
+  {
+    "case": "case-006",
+    "series": "series-05",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "No overtaking, Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-007",
+    "series": "series-05",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-008",
+    "series": "series-05",
+    "first_scan": "No overtaking, Speed limit 30",
+    "within_eight_scans": "No overtaking, Speed limit 30",
+    "sequence_scan": "No overtaking"
+  },
+  {
+    "case": "case-009",
+    "series": "series-06",
+    "first_scan": "Speed limit 70",
+    "within_eight_scans": "No overtaking, Speed limit 70",
+    "sequence_scan": "Speed limit 70"
+  },
+  {
+    "case": "case-010",
+    "series": "series-07",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No overtaking",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-011",
+    "series": "series-08",
+    "first_scan": "No overtaking",
+    "within_eight_scans": "No overtaking",
+    "sequence_scan": "No overtaking"
+  },
+  {
+    "case": "case-012",
+    "series": "series-09",
+    "first_scan": "No overtaking",
+    "within_eight_scans": "No overtaking",
+    "sequence_scan": "No overtaking"
+  },
+  {
+    "case": "case-013",
+    "series": "series-10",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-014",
+    "series": "series-11",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-015",
+    "series": "series-11",
+    "first_scan": "No overtaking",
+    "within_eight_scans": "No overtaking",
+    "sequence_scan": "No overtaking"
+  },
+  {
+    "case": "case-016",
+    "series": "series-12",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-017",
+    "series": "series-13",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-018",
+    "series": "series-14",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "Priority road, Speed limit 30",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-019",
+    "series": "series-15",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-020",
+    "series": "series-16",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-021",
+    "series": "series-16",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-022",
+    "series": "series-16",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-023",
+    "series": "series-17",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-024",
+    "series": "series-17",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-025",
+    "series": "series-17",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-026",
+    "series": "series-17",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-027",
+    "series": "series-18",
+    "first_scan": "Speed limit 30",
+    "within_eight_scans": "Speed limit 30",
+    "sequence_scan": "Speed limit 30"
+  },
+  {
+    "case": "case-028",
+    "series": "series-18",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-029",
+    "series": "series-19",
+    "first_scan": "Speed limit 50",
+    "within_eight_scans": "Speed limit 50",
+    "sequence_scan": "Speed limit 50"
+  },
+  {
+    "case": "case-030",
+    "series": "series-20",
+    "first_scan": "Speed limit 50",
+    "within_eight_scans": "No overtaking, Speed limit 50",
+    "sequence_scan": "Speed limit 50"
+  },
+  {
+    "case": "case-031",
+    "series": "series-21",
+    "first_scan": "Speed limit 50",
+    "within_eight_scans": "Speed limit 50",
+    "sequence_scan": "Speed limit 50"
+  },
+  {
+    "case": "case-032",
+    "series": "series-22",
+    "first_scan": "Speed limit 50",
+    "within_eight_scans": "Speed limit 50",
+    "sequence_scan": "Speed limit 50"
+  },
+  {
+    "case": "case-033",
+    "series": "series-23",
+    "first_scan": "Speed limit 70",
+    "within_eight_scans": "Speed limit 70",
+    "sequence_scan": "Speed limit 70"
+  },
+  {
+    "case": "case-034",
+    "series": "series-24",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-035",
+    "series": "series-25",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-036",
+    "series": "series-26",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-037",
+    "series": "series-27",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-038",
+    "series": "series-28",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-039",
+    "series": "series-29",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-040",
+    "series": "series-30",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-041",
+    "series": "series-31",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-042",
+    "series": "series-32",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-043",
+    "series": "series-33",
+    "first_scan": "End of no overtaking, Speed limit 70",
+    "within_eight_scans": "End of no overtaking, Speed limit 70",
+    "sequence_scan": "End of no overtaking, Speed limit 70"
+  },
+  {
+    "case": "case-044",
+    "series": "series-34",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-045",
+    "series": "series-35",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-046",
+    "series": "series-35",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-047",
+    "series": "series-35",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "End of no overtaking",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-048",
+    "series": "series-36",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-049",
+    "series": "series-36",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-050",
+    "series": "series-36",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "End of speed limit 30",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-051",
+    "series": "series-37",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-052",
+    "series": "series-38",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "Pedestrian crossing",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-053",
+    "series": "series-39",
+    "first_scan": "Pedestrian crossing",
+    "within_eight_scans": "Pedestrian crossing",
+    "sequence_scan": "Pedestrian crossing"
+  },
+  {
+    "case": "case-054",
+    "series": "series-40",
+    "first_scan": "Pedestrian crossing",
+    "within_eight_scans": "Pedestrian crossing",
+    "sequence_scan": "Pedestrian crossing"
+  },
+  {
+    "case": "case-055",
+    "series": "series-41",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-056",
+    "series": "series-41",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-057",
+    "series": "series-41",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "Pedestrian crossing",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-058",
+    "series": "series-41",
+    "first_scan": "Pedestrian crossing",
+    "within_eight_scans": "Pedestrian crossing",
+    "sequence_scan": "Pedestrian crossing"
+  },
+  {
+    "case": "case-059",
+    "series": "series-41",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "Pedestrian crossing",
+    "sequence_scan": "No accepted detection"
+  },
+  {
+    "case": "case-060",
+    "series": "series-42",
+    "first_scan": "Pedestrian crossing ahead, Priority road",
+    "within_eight_scans": "Pedestrian crossing ahead, Priority road",
+    "sequence_scan": "Pedestrian crossing ahead, Priority road"
+  },
+  {
+    "case": "case-061",
+    "series": "series-43",
+    "first_scan": "Pedestrian crossing ahead",
+    "within_eight_scans": "No overtaking, Pedestrian crossing ahead, Speed limit 50",
+    "sequence_scan": "Pedestrian crossing ahead"
+  },
+  {
+    "case": "case-062",
+    "series": "series-44",
+    "first_scan": "No accepted detection",
+    "within_eight_scans": "No accepted detection",
+    "sequence_scan": "No accepted detection"
+  }
+]

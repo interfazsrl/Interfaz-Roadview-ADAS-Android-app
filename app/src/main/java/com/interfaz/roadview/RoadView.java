@@ -1,0 +1,442 @@
+package com.interfaz.roadview;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.media.Image;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.*;
+import android.widget.*;
+import java.util.Locale;
+
+public class RoadView extends Activity implements SurfaceHolder.Callback {
+    private static final int MINT=0xff27efd3, HONEY=0xffffc13e, WHITE=0xfff4f9fb, MUTED=0xffbacad4;
+    private static final int PANEL=0xe4101a22, BG=0xff080f14;
+    private static final int CAMERA=100, OPEN=101;
+    private static final String[] MODE={"Balanced","Fast","Detail"};
+    private HandlerThread thread;
+    private Handler worker;
+    private Source source;
+    private Engine engine;
+    private volatile int generation;
+    private boolean foreground,ready,asked,scrubbing;
+    private boolean gpu,hidden,capturing;
+    private LaneEditor editor;
+    private CameraCalibration calibration;
+    private volatile float referenceX=.5f,horizon=.48f;
+    private final String cameraGroup=java.util.UUID.randomUUID().toString();
+    private volatile int layers=196607;
+    private TextView layersButton;
+    private void setLayers(int flags){
+        layers=flags;
+        prefs.edit().putInt("layers",layers).apply();
+        layersButton.setContentDescription("Open RoadView menu");
+    }
+    private int profile;
+    private Uri video;
+    private volatile long position,duration;
+    private volatile boolean paused;
+    private FrameLayout root,hud;
+    private SurfaceView preview;
+    private LinearLayout timeline;
+    private TextView camera,clips,mode,compute,stats,note,play,clock;
+    private SeekBar seek;
+    private SharedPreferences prefs;
+    private float aspect=16f/9;
+    private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private GradientDrawable pill(int fill,int line,float radius) {
+        GradientDrawable g=new GradientDrawable();
+        g.setColor(fill);g.setCornerRadius(dp(radius));
+        if(line!=0)g.setStroke(Math.max(dp(.7f),1),line);
+        return g;
+    }
+    private TextView label(String text,int size,int color,boolean bold){
+        TextView v=new TextView(this);
+        v.setText(text);v.setSingleLine();v.setTextColor(color);v.setTextSize(size);
+        v.setGravity(Gravity.CENTER);
+        v.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));
+        v.setIncludeFontPadding(false);
+        return v;
+    }
+    private TextView action(String name,View.OnClickListener listener) {
+        TextView t=label(name,14,WHITE,true);
+        t.setPadding(dp(15),0,dp(15),0);t.setMinHeight(dp(40));
+        t.setOnClickListener(listener);
+        t.setOnTouchListener((v,e)->{
+            v.setAlpha(e.getActionMasked()==MotionEvent.ACTION_DOWN?.6f:1f);return false;
+        });
+        return t;
+    }
+    private void active(TextView b,boolean selected){
+        b.setBackground(pill(selected?MINT:Color.TRANSPARENT,0,14));
+        b.setTextColor(selected?BG:WHITE);
+    }
+    private LinearLayout panel(int gravity,int side,int offset) {
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4),dp(4),dp(4),dp(4));
+        row.setBackground(pill(PANEL,0x42d4f4ff,18));
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,-2,gravity);
+        p.setMargins(dp(side),dp(offset),dp(side),dp(offset));hud.addView(row,p);return row;
+    }
+    private void layoutUi() {
+        root=new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        preview=new SurfaceView(this);preview.getHolder().setFormat(PixelFormat.RGBA_8888);
+        root.addView(preview,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        preview.getHolder().addCallback(this);
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fit(aspect));
+        hud=new FrameLayout(this);
+        root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
+        root.setOnClickListener(v->{hidden=!hidden;hud.setVisibility(hidden?View.INVISIBLE:View.VISIBLE);});
+        LinearLayout identity=panel(Gravity.TOP|Gravity.START,16,14);
+        layersButton=action("\u2630",v->new LayerPanel(this,layers,this::setLayers).show());
+        layersButton.setTextSize(25);layersButton.setTextColor(MINT);
+        layersButton.setPadding(0,0,0,0);
+        identity.addView(layersButton,dp(48),dp(48));
+        ImageView logo=new ImageView(this);
+        logo.setImageResource(R.drawable.interfaz_icon);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setPadding(dp(5),dp(5),dp(5),dp(5));
+        logo.setBackground(pill(Color.BLACK,0,18));logo.setClipToOutline(true);
+        identity.addView(logo,dp(36),dp(36));
+        LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(dp(8),0,dp(12),0);
+        TextView title=label("RoadView",16,WHITE,true);title.setGravity(Gravity.START);
+        TextView version=label(versionLabel(),10,MUTED,false);version.setGravity(Gravity.START);
+        brand.addView(title);brand.addView(version);identity.addView(brand);
+        setLayers(layers);
+        LinearLayout info=panel(Gravity.TOP|Gravity.END,16,14);
+        stats=label("Starting",12,WHITE,true);
+        stats.setPadding(dp(10),0,dp(10),0);
+        info.addView(stats,-2,dp(32));
+        note=label("",15,WHITE,true);note.setSingleLine(false);
+        note.setPadding(dp(20),dp(12),dp(20),dp(12));note.setBackground(pill(PANEL,0x33ffffff,16));
+        FrameLayout.LayoutParams center=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER);
+        center.leftMargin=center.rightMargin=dp(28);hud.addView(note,center);
+        LinearLayout sources=panel(Gravity.BOTTOM|Gravity.START,16,14);
+        camera=action("Camera",v->{
+            video=null;position=duration=0;paused=false;refresh();
+            if(!permission() && asked && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)){
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));
+            } else {asked=false;restart();}
+        });
+        clips=action("Video",v->{
+            Intent open=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {startActivityForResult(open,OPEN);}
+            catch(Exception e){message("No video picker is installed.");}
+        });
+        sources.addView(camera);sources.addView(clips);
+        TextView mark=action("Mark",v->markFrame());
+        mark.setTextColor(HONEY);sources.addView(mark);
+        LinearLayout controls=panel(Gravity.BOTTOM|Gravity.END,16,14);
+        mode=action("",v->{
+            setPerformanceProfile((profile+1)%MODE.length);
+        });
+        compute=action("",v->{
+            setAutomaticCompute(!gpu);
+        });
+        controls.addView(mode);
+        View sep=new View(this);sep.setBackgroundColor(0x4df0ffff);
+        controls.addView(sep,dp(1),dp(16));controls.addView(compute);
+        timeline=panel(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL,16,70);
+        timeline.getLayoutParams().width=-1;
+        FrameLayout.LayoutParams tl=(FrameLayout.LayoutParams)timeline.getLayoutParams();
+        tl.topMargin=0;
+        play=action("Pause",v->worker.post(()->{if(source instanceof ClipSource)((ClipSource)source).toggle();}));
+        timeline.addView(play,dp(86),dp(38));
+        seek=new SeekBar(this);seek.setMax(10000);
+        seek.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
+        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(MINT));
+        timeline.addView(seek,new LinearLayout.LayoutParams(0,dp(38),1));
+        clock=label("0:00",12,WHITE,true);clock.setPadding(0,0,dp(12),0);timeline.addView(clock);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar bar){scrubbing=true;}
+            public void onProgressChanged(SeekBar bar,int progress,boolean user){
+                if(user)clock.setText(stamp(duration*progress/10000)+" / "+stamp(duration));
+            }
+            public void onStopTrackingTouch(SeekBar bar){
+                final long ms=duration*bar.getProgress()/10000;scrubbing=false;
+                worker.post(()->{if(source instanceof ClipSource)((ClipSource)source).seek(ms);});
+            }
+        });
+        hud.setOnApplyWindowInsetsListener((v,i)->{
+            DisplayCutout d=i.getDisplayCutout();
+            if(d!=null)v.setPadding(d.getSafeInsetLeft(),d.getSafeInsetTop(),d.getSafeInsetRight(),d.getSafeInsetBottom());
+            return i;
+        });
+        setContentView(root);
+        refresh();
+    }
+    private void markFrame(){
+        if(capturing || editor!=null || !foreground || !ready)return;
+        capturing=true;
+        final int token=generation;
+        final Uri clip=video;
+        worker.post(()->{
+            if(token!=generation){runOnUiThread(()->capturing=false);return;}
+            boolean resume=source instanceof ClipSource && ((ClipSource)source).freeze();
+            int[] data=engine==null?null:engine.snapshot();
+            if(data==null){
+                if(resume)((ClipSource)source).toggle();
+                runOnUiThread(()->{
+                    capturing=false;
+                    if(token==generation)Toast.makeText(this,"Wait for the first frame.",Toast.LENGTH_SHORT).show();
+                });
+                return;
+            }
+            Bitmap frame=Bitmap.createBitmap(data,4,data[0],data[0],data[1],Bitmap.Config.ARGB_8888);
+            long ms=((long)data[3]<<32)|(data[2]&0xffffffffL);
+            String group=clip==null?cameraGroup:java.util.UUID.nameUUIDFromBytes(
+                clip.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            runOnUiThread(()->{
+                capturing=false;
+                if(token!=generation || !foreground || editor!=null)return;
+                if(clip==null)stop();
+                else {position=ms;paused=!resume;}
+                hud.setVisibility(View.INVISIBLE);
+                editor=new LaneEditor(this,frame,ms,clip==null?"camera":"video",group,
+                    ()->closeEditor(token,resume));
+                editor.setPadding(hud.getPaddingLeft(),hud.getPaddingTop(),hud.getPaddingRight(),hud.getPaddingBottom());
+                root.addView(editor,new FrameLayout.LayoutParams(-1,-1));
+            });
+        });
+    }
+    private void closeEditor(int token,boolean resume){
+        if(editor==null || editor.busy())return;
+        root.removeView(editor);editor=null;hidden=false;hud.setVisibility(View.VISIBLE);
+        if(token!=generation || video==null){restart();return;}
+        if(resume)worker.post(()->{
+            if(token==generation && source instanceof ClipSource)((ClipSource)source).toggle();
+        });
+    }
+    @Override public void onBackPressed(){
+        if(editor!=null){editor.cancel();return;}
+        super.onBackPressed();
+    }
+    String versionLabel(){
+        try {return "v"+getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(PackageManager.NameNotFoundException e){return "Version unavailable";}
+    }
+    int performanceProfile(){return profile;}
+    boolean automaticCompute(){return gpu;}
+    void setPerformanceProfile(int value){
+        value=Math.max(0,Math.min(MODE.length-1,value));if(value==profile)return;
+        profile=value;prefs.edit().putInt("profile",profile).apply();refresh();changeModel();
+    }
+    void setAutomaticCompute(boolean value){
+        if(value==gpu)return;gpu=value;prefs.edit().putBoolean("gpu",gpu).apply();refresh();changeModel();
+    }
+    private void refresh(){
+        active(camera,video==null);active(clips,video!=null);
+        mode.setText(MODE[profile]+"  \u21bb");
+        compute.setText(gpu?"Auto":"CPU");compute.setTextColor(MINT);
+        timeline.setVisibility(video==null?View.GONE:View.VISIBLE);
+        stats.setText("Starting");
+    }
+    void calibrateCamera(){
+        if(calibration!=null)return;
+        final float oldX=referenceX,oldY=horizon;
+        hud.setVisibility(View.INVISIBLE);
+        Runnable finish=()->{root.removeView(calibration);calibration=null;hidden=false;hud.setVisibility(View.VISIBLE);};
+        calibration=new CameraCalibration(this,preview,referenceX,horizon,
+            (x,y)->{referenceX=x;horizon=y;},
+            ()->{prefs.edit().putFloat("referenceX",referenceX).putFloat("horizon",horizon).apply();finish.run();},
+            ()->{referenceX=oldX;horizon=oldY;finish.run();});
+        root.addView(calibration,new FrameLayout.LayoutParams(-1,-1));
+    }
+    private void fit(float ratio){
+        aspect=ratio;
+        int w=root.getWidth(),h=root.getHeight();
+        if(w==0 || h==0)return;
+        int dw=Math.min(w,Math.round(h*ratio)),dh=Math.min(h,Math.round(w/ratio));
+        FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)preview.getLayoutParams();
+        if(p.width!=dw || p.height!=dh){p.width=dw;p.height=dh;preview.setLayoutParams(p);}
+    }
+    private void message(String msg){
+        note.setVisibility(msg==null?View.GONE:View.VISIBLE);
+        if(msg!=null){note.setText(msg);hidden=false;hud.setVisibility(View.VISIBLE);}
+    }
+    private static String stamp(long ms){return String.format(Locale.US,"%d:%02d",ms/60000,(ms/1000)%60);}
+    private void immersive(){
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+    @Override protected void onCreate(Bundle b){
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        prefs=getSharedPreferences("settings",MODE_PRIVATE);
+        layers=prefs.getInt("layers",65535);
+        if(!prefs.getBoolean("signsV1",false)){layers|=131072;prefs.edit().putBoolean("signsV1",true).putInt("layers",layers).apply();}
+        referenceX=prefs.getFloat("referenceX",.5f);horizon=prefs.getFloat("horizon",.48f);
+        if(!prefs.getBoolean("multiLaneV1",false)){
+            layers|=4096;
+            if((layers&768)==768)layers|=8192|16384|32768;
+            int mode=(layers&768)==256?1:(layers&768)==512?2:0;
+            prefs.edit().putInt("layers",layers).putBoolean("multiLaneV1",true)
+                .putInt("trafficExtras"+mode,layers&(1024|8192|16384|32768)).apply();
+        }
+        profile=prefs.getInt("profile",1);gpu=prefs.getBoolean("gpu",true);
+        if(b!=null){ video=b.getParcelable("clip");position=b.getLong("time");paused=b.getBoolean("paused");}
+        thread=new HandlerThread("RoadView frames",android.os.Process.THREAD_PRIORITY_DISPLAY);
+        thread.start();worker=new Handler(thread.getLooper());
+        immersive();layoutUi();
+    }
+    @Override public void onSaveInstanceState(Bundle b){
+        super.onSaveInstanceState(b);b.putParcelable("clip",video);b.putLong("time",position);b.putBoolean("paused",paused);
+    }
+    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
+    @Override protected void onResume(){super.onResume();foreground=true;restart();}
+    @Override protected void onPause(){foreground=false;stop();super.onPause();}
+    @Override protected void onDestroy(){stop();thread.quitSafely();super.onDestroy();}
+    @Override public void surfaceCreated(SurfaceHolder h){ready=true;restart();}
+    @Override public void surfaceDestroyed(SurfaceHolder h){ready=false;stop();}
+    @Override public void surfaceChanged(SurfaceHolder holder,int format,int w,int h){}
+    private boolean permission(){return checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;}
+    @Override public void onRequestPermissionsResult(int code,String[] p,int[] results){
+        super.onRequestPermissionsResult(code,p,results);
+        if(code==CAMERA)restart();
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);
+        if(code==OPEN && result==RESULT_OK && data!=null && data.getData()!=null){
+            video=data.getData();position=duration=0;paused=false;refresh();restart();
+        }
+    }
+    void testVideo(Uri clip){video=clip;position=0;paused=false;refresh();restart();}
+    private void changeModel(){
+        final int token=generation,model=profile;
+        final boolean useGpu=gpu;
+        worker.post(()->{
+            if(token!=generation || engine==null)return;
+            try {
+                Engine previous=engine;
+                engine=new Engine(getApplicationContext(),model,useGpu);
+                previous.close();
+            } catch(Exception e){
+                Log.e("RoadView","Model change",e);
+                runOnUiThread(()->{if(token==generation)message("Cannot load profile. Previous model still active.");});
+            }
+        });
+    }
+    private void release(){
+        if(source!=null){source.close();source=null;}
+        if(engine!=null){engine.close();engine=null;}
+    }
+    private void stop(){
+        ++generation;
+        if(worker!=null)worker.post(this::release);
+    }
+    private void restart(){
+        stop();
+        if(!ready || !foreground || editor!=null)return;
+        if(video==null && !permission()){
+            if(!asked){
+                asked=true;requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA);
+            }
+            message("Allow camera access or open a video.");return;
+        }
+        final int token=generation, model=profile;
+        final Uri clip=video;
+        final boolean acceleration=gpu;
+        final long initial=position;
+        final boolean hold=paused;
+        final Surface target=preview.getHolder().getSurface();
+        final Display display=getWindowManager().getDefaultDisplay();
+        message(clip==null?"Opening rear camera":"Opening video");
+        worker.post(()->{
+            if(token!=generation)return;
+            try {
+                engine=new Engine(getApplicationContext(),model,acceleration);
+                Source.Sink sink=new Output(token,target);
+                source=clip==null?new CameraSource(getApplicationContext(),display,worker,sink):
+                        new ClipSource(getApplicationContext(),clip,worker,sink,initial,hold);
+                if(token==generation)source.start();
+            } catch(Exception | LinkageError e) {
+                Log.e("RoadView","Start",e);release();
+                runOnUiThread(()->{if(token==generation)message(clip==null?
+                    "Unable to open camera. Tap Camera to retry or select Video.":"Unable to open video. Select another file.");});
+            }
+        });
+    }
+    private final class Output implements Source.Sink {
+        final int token;
+        final Surface surface;
+        long since;
+        int frames,detectStart,errors;
+        float displayRatio;
+        boolean first=true,failed;
+        Engine activeEngine;
+        Output(int token,Surface target){this.token=token;this.surface=target;}
+        void post(Runnable r){runOnUiThread(()->{if(token==generation)r.run();});}
+        @Override public void status(String text){post(()->message(text));}
+        @Override public void progress(long ms,long total,boolean stop){
+            if(token!=generation)return;
+            position=ms;duration=total;paused=stop;
+            post(()->{
+                play.setText(stop?"Play":"Pause");
+                if(!scrubbing){
+                    seek.setEnabled(total>0);
+                    seek.setProgress(total<=0?0:(int)(ms*10000/total));
+                    clock.setText(stamp(ms)+" / "+stamp(total));
+                }
+            });
+        }
+        @Override public void reset(){
+            if(token==generation && engine!=null)engine.reset();
+        }
+        @Override public void frame(Image img,int rotation,long ms) {
+            if(token!=generation || !surface.isValid())return;
+            if(activeEngine!=engine){
+                activeEngine=engine;
+                first=true;frames=detectStart=0;failed=false;
+            }
+            Rect r=img.getCropRect();
+            float ratio=rotation%180==0?(float)r.width()/r.height():(float)r.height()/r.width();
+            if(displayRatio!=ratio){displayRatio=ratio;post(()->fit(ratio));}
+            int result=engine.render(img,surface,rotation,ms,layers,referenceX,horizon);
+            if(result<=0){
+                if(++errors>=5){
+                    if(source instanceof CameraSource) {
+                        ((CameraSource)source).renderFailed();
+                        first=true;errors=0;
+                    }else if(errors==5)status("Frame unavailable. Retry Video.");
+                }
+                return;
+            }
+            if(first || errors>=5){
+                first=false;post(()->{message(null);stats.setText("Loading detector");});
+                since=SystemClock.elapsedRealtime();
+            }
+            errors=0;
+            float[] s=engine.stats;
+            if(s[0]<0 && !failed){
+                failed=true;status("Detector unavailable. Try CPU or another profile.");
+            }
+            frames++;
+            long now=SystemClock.elapsedRealtime(),dt=now-since;
+            if(dt>=950){
+                float fps=frames*1000f/dt,rate=(s[2]-detectStart)*1000f/dt;
+                String backend=s[0]<0?"Error":s[0]==2?"GPU":s[0]==1?"CPU":"Loading";
+                String text=String.format(Locale.US,"%s   %.0f FPS    %.1f AI/s    %.0f ms",backend,fps,rate,s[1]);
+                if((layers&131072)!=0 && s[7]<0)text+="   Signs unavailable";
+                if(s[3]>420 && s[0]>0)text=backend+"    Slow detection  \u00b7  Try Fast";
+                final String current=text;
+                post(()->{stats.setText(current);stats.setTextColor(current.contains("Slow")?HONEY:WHITE);});
+                if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
+                    Log.i("RoadView",text+" boxes="+(int)s[4]+" age="+(int)s[3]+" flow="+s[5]);
+                frames=0;detectStart=(int)s[2];since=now;
+            }
+        }
+    }
+}

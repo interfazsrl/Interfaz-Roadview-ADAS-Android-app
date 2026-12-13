@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.interfaz.roadview'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.interfaz.roadview'
+        minSdk 29
+        targetSdk 35
+        versionCode 9
+        versionName '0.4.5'
+        ndk { abiFilters project.hasProperty('hostTest') ? 'x86_64' : 'arm64-v8a' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    def releaseKey = System.getenv('ROADVIEW_KEYSTORE')
+    if (releaseKey) {
+        signingConfigs {
+            roadview {
+                storeFile file(releaseKey)
+                keyAlias System.getenv('ROADVIEW_KEY_ALIAS') ?: 'roadview'
+                storePassword System.getenv('ROADVIEW_STORE_PASSWORD')
+                keyPassword System.getenv('ROADVIEW_KEY_PASSWORD') ?: System.getenv('ROADVIEW_STORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (releaseKey) signingConfig signingConfigs.roadview
+        }
+    }
+    androidResources { noCompress += ['param', 'bin', 'onnx'] }
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/*.so'] } }
+}
