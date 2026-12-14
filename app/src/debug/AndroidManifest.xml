@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <provider android:name=".ReplayProvider" android:authorities="com.interfaz.roadview.replay" android:exported="false"/>
         <activity android:name=".RecoveryTest" android:exported="true" android:screenOrientation="sensorLandscape"/>
         <activity android:name=".ReplayTest" android:exported="true" android:screenOrientation="sensorLandscape"/>
     </application>

@@ -157,9 +157,9 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             public void beginScrub(){clipCommand(ClipSource::beginScrub);}
             public void endScrub(long target){
                 final int token=generation;
-                clipCommand(clip->{clip.endScrub(target);runOnUiThread(()->{
+                clipCommand(clip->clip.endScrub(target,()->runOnUiThread(()->{
                     if(token==generation){player.seekAcknowledged();player.progress(position,duration,paused);}
-                });});
+                })));
             }
             public void seekBy(long delta){clipCommand(clip->clip.seekBy(delta));}
             public void beginHold(int direction){clipCommand(clip->clip.beginHold(direction));}

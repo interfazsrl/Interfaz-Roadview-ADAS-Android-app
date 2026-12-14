@@ -9,6 +9,10 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.SeekBar;
+import android.os.Handler;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
@@ -19,11 +23,38 @@ import java.lang.reflect.Field;
 public final class PlayerInstrumentation extends Instrumentation {
     private RoadView activity;
     private final JSONArray results=new JSONArray();
-    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);start();}
+    private Bundle arguments;
+    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);this.arguments=arguments;start();}
     private void waitMs(long ms){SystemClock.sleep(ms);}
     private Object field(String name)throws Exception{Field f=RoadView.class.getDeclaredField(name);f.setAccessible(true);return f.get(activity);}
     private long position()throws Exception{return (long)field("position");}
     private boolean paused()throws Exception{return (boolean)field("paused");}
+    private long displayed()throws Exception{
+        long[] pts={-1};CountDownLatch done=new CountDownLatch(1);
+        ((Handler)field("worker")).post(()->{try{
+            Engine engine=(Engine)field("engine");int[] image=engine==null?null:engine.snapshot();
+            if(image!=null)pts[0]=((long)image[3]<<32)|(image[2]&0xffffffffL);
+        }catch(Exception ignored){}finally{done.countDown();}});
+        if(!done.await(5,TimeUnit.SECONDS))throw new AssertionError("Frame worker is blocked");
+        return pts[0];
+    }
+    private boolean reaches(long target,long tolerance)throws Exception{
+        long until=SystemClock.elapsedRealtime()+12000;
+        do{long pts=displayed();if(Math.abs(pts-target)<=tolerance)return true;waitMs(100);}while(SystemClock.elapsedRealtime()<until);
+        return false;
+    }
+    private void saveDisplayed(String name)throws Exception{
+        CountDownLatch done=new CountDownLatch(1);Throwable[] failure={null};
+        ((Handler)field("worker")).post(()->{try{
+            int[] data=((Engine)field("engine")).snapshot();
+            if(data==null)throw new AssertionError("No actual image to save");
+            Bitmap bitmap=Bitmap.createBitmap(data,4,data[0],data[0],data[1],Bitmap.Config.ARGB_8888);
+            long pts=((long)data[3]<<32)|(data[2]&0xffffffffL);
+            try(FileOutputStream s=new FileOutputStream(new File(getTargetContext().getFilesDir(),name+"-"+pts+".png"))){bitmap.compress(Bitmap.CompressFormat.PNG,100,s);}bitmap.recycle();
+        }catch(Throwable e){failure[0]=e;}finally{done.countDown();}});
+        if(!done.await(10,TimeUnit.SECONDS))throw new AssertionError("Capture timed out");
+        if(failure[0]!=null)throw new AssertionError(failure[0]);
+    }
     private View find(View v,String description){
         if(description.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return v;
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View r=find(g.getChildAt(i),description);if(r!=null)return r;}}
@@ -43,19 +74,63 @@ public final class PlayerInstrumentation extends Instrumentation {
         for(int i=1;i<=8;i++){waitMs(45);touch(down,MotionEvent.ACTION_MOVE,bounds[0]+bounds[2]*(.8f+(fraction-.8f)*i/8),bounds[1]);}
         touch(down,MotionEvent.ACTION_UP,target,bounds[1]);waitMs(900);
     }
+    private long dragThumb(float fraction)throws Exception{
+        show();int[] bounds=new int[4];float[] old={0};
+        runOnMainSync(()->{SeekBar v=(SeekBar)element("Video position");int[] p=new int[2];v.getLocationOnScreen(p);
+            bounds[0]=p[0]+v.getPaddingLeft();bounds[1]=p[1]+v.getHeight()/2;
+            bounds[2]=v.getWidth()-v.getPaddingLeft()-v.getPaddingRight();old[0]=(float)v.getProgress()/v.getMax();});
+        long down=SystemClock.uptimeMillis();touch(down,MotionEvent.ACTION_DOWN,bounds[0]+bounds[2]*old[0],bounds[1]);
+        for(int i=1;i<=12;i++){waitMs(50);touch(down,MotionEvent.ACTION_MOVE,bounds[0]+bounds[2]*(old[0]+(fraction-old[0])*i/12),bounds[1]);}
+        int[] progress={0};runOnMainSync(()->progress[0]=((SeekBar)element("Video position")).getProgress());
+        check("thumb follows finger before release to "+fraction,Math.abs(progress[0]-fraction*10000)<150);
+        touch(down,MotionEvent.ACTION_UP,bounds[0]+bounds[2]*fraction,bounds[1]);
+        return (long)field("duration")*progress[0]/10000;
+    }
     private void hold(float x,long ms){long down=SystemClock.uptimeMillis();touch(down,MotionEvent.ACTION_DOWN,x,350);waitMs(ms);touch(down,MotionEvent.ACTION_UP,x,350);waitMs(700);}
     private void check(String name,boolean ok)throws Exception{
-        JSONObject row=new JSONObject().put("name",name).put("passed",ok).put("position_ms",position()).put("paused",paused());results.put(row);
-        android.util.Log.i("RoadViewPlayerTest",row.toString());if(!ok)throw new AssertionError(name);
+        JSONObject row=new JSONObject().put("name",name).put("passed",ok).put("position_ms",position()).put("displayed_ms",displayed()).put("paused",paused());results.put(row);
+        android.util.Log.i("RoadViewPlayerTest",row.toString());
     }
     @Override public void onStart(){
         Bundle result=new Bundle();int code=0;
         try{
             Intent intent=new Intent().setClassName(getTargetContext(),"com.interfaz.roadview.ReplayTest").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            if(arguments!=null && arguments.containsKey("fixture"))intent.putExtra("fixture",arguments.getString("fixture"));
+            if(arguments!=null && "true".equals(arguments.getString("content")))intent.putExtra("content",true);
             activity=(RoadView)startActivitySync(intent);
             long until=SystemClock.elapsedRealtime()+20000;
             while(position()<1000 && SystemClock.elapsedRealtime()<until)waitMs(200);
             show();if(!paused())button("Play or pause video");
+            if(arguments!=null && arguments.containsKey("fixture")){
+                check("initial frame rendered",displayed()>=0);check("pause",paused());
+                long total=(long)field("duration");
+                check("full original duration available",total>3832000 && total<3834000);
+                long selected=dragThumb(.5f);check("long clip scrub displays selected frame",reaches(selected,100) && paused());
+                saveDisplayed("seek-middle");
+                long target=position()-5000;doubleTap(200,350);check("double left displays earlier frame",reaches(target,300) && paused());
+                saveDisplayed("seek-back-five");
+                target=position()+5000;doubleTap(1000,350);check("double right displays later frame",reaches(target,300) && paused());
+                long before=displayed();hold(200,2400);waitMs(4000);check("hold left changes actual image backwards",displayed()<before-3000 && displayed()>=0 && paused());
+                before=displayed();hold(1000,2400);waitMs(2500);check("hold right changes actual image forwards",displayed()>before+3000 && paused());
+                selected=dragThumb(.3f);check("backward drag displays selected frame",reaches(selected,100));
+                show();button("Play or pause video");before=displayed();waitMs(1800);check("play continues after backward seeks",displayed()>before+500 && !paused());
+                show();button("Play or pause video");
+                selected=dragThumb(.98f);check("seek near end of original clip",reaches(selected,100) && paused());
+                saveDisplayed("seek-near-end");
+                selected=dragThumb(.02f);check("seek from end to start",reaches(selected,100) && paused());
+                target=position()-10000;doubleTap(200,350);waitMs(350);doubleTap(200,350);
+                check("repeated backwards skip settles",reaches(target,300) && paused());
+                selected=dragThumb(.6f);check("second forward drag",reaches(selected,100));
+                show();button("Play or pause video");selected=dragThumb(.4f);
+                check("drag during playback resumes on chosen frame",reaches(selected,2000) && !paused());
+                show();button("Play or pause video");
+                waitMs(5500);check("auto-hide preserves app menu",!shown("Video position") && shown("Open RoadView menu"));
+                show();check("single tap restores player",shown("Video position"));
+                tap(640,350);waitMs(450);check("single tap hides only player",!shown("Video position") && shown("Open RoadView menu"));
+                show();Bitmap shot=getUiAutomation().takeScreenshot();
+                try(FileOutputStream s=new FileOutputStream(new File(getTargetContext().getFilesDir(),"player-046-long.png"))){shot.compress(Bitmap.CompressFormat.PNG,100,s);}shot.recycle();
+                result.putString("result","Long clip checks finished");
+            }else{
             check("pause",paused());dragTo(.5f);
             check("scrub exact target while paused",position()>=9500 && position()<=10500 && paused());
             waitMs(5500);check("auto-hide preserves application menu",!shown("Video position") && shown("Open RoadView menu"));
@@ -73,6 +148,8 @@ public final class PlayerInstrumentation extends Instrumentation {
             show();Bitmap bitmap=getUiAutomation().takeScreenshot();
             try(FileOutputStream s=new FileOutputStream(new File(getTargetContext().getFilesDir(),"player-046.png"))){bitmap.compress(Bitmap.CompressFormat.PNG,100,s);}bitmap.recycle();
             result.putString("result","Player integration checks passed");
+            }
+            for(int i=0;i<results.length();i++)if(!results.getJSONObject(i).getBoolean("passed"))code=1;
         }catch(Throwable failure){code=1;result.putString("failure",failure.toString());android.util.Log.e("RoadViewPlayerTest","Failed",failure);}
         try{try(FileOutputStream out=new FileOutputStream(new File(getTargetContext().getFilesDir(),"player-046.json"))){out.write(results.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));}}catch(Exception ignored){}
         finish(code,result);

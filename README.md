@@ -6,6 +6,8 @@ RoadView draws tracked vehicles, pedestrians, road boundaries and selected traff
 
 **Latest: RoadView 0.4.6 for Android and Lane Lab 1.3 for Windows.** Open **Releases** above to download both packages and their SHA-256 checksums.
 
+The December 14 replacement APK fixes the frozen seek handle and video navigation on fragmented MP4s. It keeps version 0.4.6 and the existing signing identity; download it again to replace the earlier APK. [Player repair and validation](docs/VIDEO-PLAYER.md).
+
 ![RoadView lane ribbons and perspective panels during local video replay](docs/images/lane-replay.png)
 
 ## Android

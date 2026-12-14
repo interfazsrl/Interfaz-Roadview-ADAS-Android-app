@@ -1,0 +1,308 @@
+{
+  "version": "0.4.6",
+  "repair_date": "2026-12-14",
+  "environment": "Android 33 x86_64 emulator, 1280x720, software AVC decoder and GPU inference. Not a physical CC4 or OnePlus result.",
+  "long_clip": {
+    "file": "valea-oltului.mp4",
+    "bytes": 2816498583,
+    "sha256": "0a048c62ca0e216e70798ed55b569c5a149d4ea613de7324afe5ec8473fe4cf4",
+    "duration_ms": 3833100,
+    "segments": 750,
+    "index_bytes": 9032,
+    "source": "content URI",
+    "checks": [
+      {
+        "name": "initial frame rendered",
+        "passed": true,
+        "position_ms": 1200,
+        "displayed_ms": 1200,
+        "paused": true
+      },
+      {
+        "name": "pause",
+        "passed": true,
+        "position_ms": 1200,
+        "displayed_ms": 1200,
+        "paused": true
+      },
+      {
+        "name": "full original duration available",
+        "passed": true,
+        "position_ms": 1200,
+        "displayed_ms": 1200,
+        "paused": true
+      },
+      {
+        "name": "thumb follows finger before release to 0.5",
+        "passed": true,
+        "position_ms": 1200,
+        "displayed_ms": 1200,
+        "paused": true
+      },
+      {
+        "name": "long clip scrub displays selected frame",
+        "passed": true,
+        "position_ms": 1929583,
+        "displayed_ms": 1929583,
+        "paused": true
+      },
+      {
+        "name": "double left displays earlier frame",
+        "passed": true,
+        "position_ms": 1924583,
+        "displayed_ms": 1924583,
+        "paused": true
+      },
+      {
+        "name": "double right displays later frame",
+        "passed": true,
+        "position_ms": 1929583,
+        "displayed_ms": 1929583,
+        "paused": true
+      },
+      {
+        "name": "hold left changes actual image backwards",
+        "passed": true,
+        "position_ms": 1917433,
+        "displayed_ms": 1917433,
+        "paused": true
+      },
+      {
+        "name": "hold right changes actual image forwards",
+        "passed": true,
+        "position_ms": 1925499,
+        "displayed_ms": 1925499,
+        "paused": true
+      },
+      {
+        "name": "thumb follows finger before release to 0.3",
+        "passed": true,
+        "position_ms": 1925499,
+        "displayed_ms": 1925499,
+        "paused": true
+      },
+      {
+        "name": "backward drag displays selected frame",
+        "passed": true,
+        "position_ms": 1151849,
+        "displayed_ms": 1151849,
+        "paused": true
+      },
+      {
+        "name": "play continues after backward seeks",
+        "passed": true,
+        "position_ms": 1153049,
+        "displayed_ms": 1153149,
+        "paused": false
+      },
+      {
+        "name": "thumb follows finger before release to 0.98",
+        "passed": true,
+        "position_ms": 1153183,
+        "displayed_ms": 1153183,
+        "paused": true
+      },
+      {
+        "name": "seek near end of original clip",
+        "passed": true,
+        "position_ms": 3755299,
+        "displayed_ms": 3755299,
+        "paused": true
+      },
+      {
+        "name": "thumb follows finger before release to 0.02",
+        "passed": true,
+        "position_ms": 3755299,
+        "displayed_ms": 3755299,
+        "paused": true
+      },
+      {
+        "name": "seek from end to start",
+        "passed": true,
+        "position_ms": 77433,
+        "displayed_ms": 77433,
+        "paused": true
+      },
+      {
+        "name": "repeated backwards skip settles",
+        "passed": true,
+        "position_ms": 67433,
+        "displayed_ms": 67433,
+        "paused": true
+      },
+      {
+        "name": "thumb follows finger before release to 0.6",
+        "passed": true,
+        "position_ms": 67433,
+        "displayed_ms": 67433,
+        "paused": true
+      },
+      {
+        "name": "second forward drag",
+        "passed": true,
+        "position_ms": 2314816,
+        "displayed_ms": 2314816,
+        "paused": true
+      },
+      {
+        "name": "thumb follows finger before release to 0.4",
+        "passed": true,
+        "position_ms": 2315083,
+        "displayed_ms": 2315083,
+        "paused": false
+      },
+      {
+        "name": "drag during playback resumes on chosen frame",
+        "passed": true,
+        "position_ms": 1533249,
+        "displayed_ms": 1533283,
+        "paused": false
+      },
+      {
+        "name": "auto-hide preserves app menu",
+        "passed": true,
+        "position_ms": 1533349,
+        "displayed_ms": 1533349,
+        "paused": true
+      },
+      {
+        "name": "single tap restores player",
+        "passed": true,
+        "position_ms": 1533349,
+        "displayed_ms": 1533349,
+        "paused": true
+      },
+      {
+        "name": "single tap hides only player",
+        "passed": true,
+        "position_ms": 1533349,
+        "displayed_ms": 1533349,
+        "paused": true
+      }
+    ]
+  },
+  "short_clip": {
+    "duration_ms": 20000,
+    "source": "ordinary indexed MP4",
+    "checks": [
+      {
+        "name": "pause",
+        "passed": true,
+        "position_ms": 1383,
+        "displayed_ms": 1383,
+        "paused": true
+      },
+      {
+        "name": "scrub exact target while paused",
+        "passed": true,
+        "position_ms": 10016,
+        "displayed_ms": 10016,
+        "paused": true
+      },
+      {
+        "name": "auto-hide preserves application menu",
+        "passed": true,
+        "position_ms": 10016,
+        "displayed_ms": 10016,
+        "paused": true
+      },
+      {
+        "name": "single tap restores controls",
+        "passed": true,
+        "position_ms": 10016,
+        "displayed_ms": 10016,
+        "paused": true
+      },
+      {
+        "name": "single tap hides only player",
+        "passed": true,
+        "position_ms": 10016,
+        "displayed_ms": 10016,
+        "paused": true
+      },
+      {
+        "name": "double left minus five seconds",
+        "passed": true,
+        "position_ms": 5016,
+        "displayed_ms": 5016,
+        "paused": true
+      },
+      {
+        "name": "double right plus five seconds",
+        "passed": true,
+        "position_ms": 10016,
+        "displayed_ms": 10016,
+        "paused": true
+      },
+      {
+        "name": "hold right advances and restores pause",
+        "passed": true,
+        "position_ms": 16083,
+        "displayed_ms": 16083,
+        "paused": true
+      },
+      {
+        "name": "hold left rewinds and restores pause",
+        "passed": true,
+        "position_ms": 7000,
+        "displayed_ms": 7000,
+        "paused": true
+      },
+      {
+        "name": "play resumes",
+        "passed": true,
+        "position_ms": 6283,
+        "displayed_ms": 6450,
+        "paused": false
+      },
+      {
+        "name": "scrubbing a playing clip resumes playback",
+        "passed": true,
+        "position_ms": 10716,
+        "displayed_ms": 10883,
+        "paused": false
+      },
+      {
+        "name": "end seek is bounded",
+        "passed": true,
+        "position_ms": 19900,
+        "displayed_ms": 19900,
+        "paused": true
+      },
+      {
+        "name": "seek beyond end is bounded",
+        "passed": true,
+        "position_ms": 19900,
+        "displayed_ms": 19900,
+        "paused": true
+      },
+      {
+        "name": "seek before start is bounded",
+        "passed": true,
+        "position_ms": 0,
+        "displayed_ms": 0,
+        "paused": true
+      }
+    ]
+  },
+  "independent_frame_comparison": [
+    {
+      "capture": "seek-back-five-1924583.png",
+      "display_pts_ms": 1924583,
+      "reference_pts_ms": 1924566.6666666665,
+      "mean_pixel_error_0_255": 2.391
+    },
+    {
+      "capture": "seek-middle-1929583.png",
+      "display_pts_ms": 1929583,
+      "reference_pts_ms": 1929566.6666666665,
+      "mean_pixel_error_0_255": 1.84
+    },
+    {
+      "capture": "seek-near-end-3755299.png",
+      "display_pts_ms": 3755299,
+      "reference_pts_ms": 3755283.3333333335,
+      "mean_pixel_error_0_255": 1.054
+    }
+  ]
+}

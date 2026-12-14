@@ -33,7 +33,7 @@ final class VideoControls {
     private final PlaybackButton play;
     private final TextView clock;
     private final SeekBar seek;
-    private boolean enabled,touching,scrubbing,holding;
+    private boolean enabled,touching,scrubbing,holding,dragging;
     private long duration;
     private final Runnable hide=this::hideIdle;
     private void hideIdle(){if(!touching && !scrubbing && !holding)row.setVisibility(View.GONE);}
@@ -62,11 +62,12 @@ final class VideoControls {
             return false;
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar s){scrubbing=true;ui.removeCallbacks(hide);actions.beginScrub();}
+            public void onStartTrackingTouch(SeekBar s){dragging=scrubbing=true;ui.removeCallbacks(hide);actions.beginScrub();}
             public void onProgressChanged(SeekBar s,int progress,boolean user){
                 if(user)clock.setText(stamp(duration*progress/10000)+" / "+stamp(duration));
             }
             public void onStopTrackingTouch(SeekBar s){
+                dragging=false;
                 actions.endScrub(duration*s.getProgress()/10000);
                 // Seek acknowledgement is delivered by the decoder, after all older
                 // progress callbacks. Until then the thumb remains at the user's target.
@@ -106,8 +107,8 @@ final class VideoControls {
     private void schedule(){ui.removeCallbacks(hide);if(enabled && !touching && !scrubbing && !holding)ui.postDelayed(hide,5000);}
     void show(){if(enabled){row.setVisibility(View.VISIBLE);schedule();}}
     void enable(boolean value){enabled=value;gestures.setVisibility(value?View.VISIBLE:View.GONE);if(value)show();else suspend();}
-    void suspend(){ui.removeCallbacks(hide);if(holding)actions.endHold();holding=touching=scrubbing=false;row.setVisibility(View.GONE);}
-    void seekAcknowledged(){scrubbing=false;show();}
+    void suspend(){ui.removeCallbacks(hide);if(holding)actions.endHold();holding=touching=scrubbing=dragging=false;row.setVisibility(View.GONE);}
+    void seekAcknowledged(){if(!dragging)scrubbing=false;show();}
     void progress(long time,long total,boolean paused){
         duration=total;play.setPlaying(!paused);
         seek.setEnabled(total>0);
