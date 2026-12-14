@@ -31,8 +31,8 @@ All candidate paths are clipped to locally supported pavement before drawing.
 European traffic sign detector: dsilbermann/traffic_sign_detection_europe
 https://huggingface.co/dsilbermann/traffic_sign_detection_europe
 AGPL-3.0, supplied as a research model. See AGPL-3.0.txt.
-The checkpoint has selectively fine-tuned chevron classification output rows
-(160 and 161). All other original parameters remain unchanged. It retains the
+The checkpoint has selectively fine-tuned chevron and end-of-overtaking output
+rows (160, 161 and 71). All other original parameters remain unchanged. It retains the
 original 171-class network, converted to ncnn at 320 pixels, with NMS and
 FP16 weight storage. Color and round neutral-face proposals are classified in four detailed tiles,
 alternating with full-scene scans. Runtime postprocessing and sign presentation are RoadView code.
@@ -46,9 +46,9 @@ Training uses reviewed sign references and road patches; private images are
 not distributed. Broader candidates and the additional rejection/radar/speed
 channels were not promoted. This update does not retrain the YOLOX models.
 Selected local checkpoint SHA-256:
-a5fbbe2f6bcd461ea381bdc541db9531572fab202d2ccbfc1a2a6aff9836f5d8
+45e2aff5b00e3d8c667567b7b4e1771b81e9f20585c60918e2aace1152646ddc
 Bundled signs.bin SHA-256:
-59e9d2a174edef2ffe2e2d5046202fc5ac17c78ee6f0c88d754f20fbc1931489
+5021c54ddbde634f09a34905262f6366e9e7e55d2a3de32968fbb42b9fb0e565
 Bundled signs.param SHA-256:
 15d01e2eeeb0dd5b918e955dce38b8655e2096cd7efcae605f4902cc8541d57d
 

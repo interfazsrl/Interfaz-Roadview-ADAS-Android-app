@@ -15,6 +15,10 @@ final class Engine implements AutoCloseable {
     private static native long open(String dir,int profile,boolean gpu);
     private static native void close(long handle);
     private static native void clear(long handle);
+    private static native void configureSigns(long handle,int mask,int[] seconds);
+    private final android.content.SharedPreferences preferences;
+    private int signMask=-1;
+    private int[] signSeconds;
     private static native int draw(long handle, Surface target, ByteBuffer y, ByteBuffer u, ByteBuffer v,
             int sy,int su,int sv,int pu,int pv,int x,int top,int w,int h,int rotation,long ms,float[] metrics,int flags,float referenceX,float horizon);
     private static native int[] capture(long handle);
@@ -24,7 +28,8 @@ final class Engine implements AutoCloseable {
     private int previousRotation=-1;
 
     Engine(Context context,int profile,boolean gpu) throws IOException {
-        File dir=new File(context.getFilesDir(),"models-046-59e9d2a1");
+        preferences=context.getSharedPreferences("settings",0);
+        File dir=new File(context.getFilesDir(),"models-046-5021c54d");
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Cannot prepare model directory");
         String stem=profile==1 ? "yolox-nano":"yolox-tiny";
         for(String name:new String[]{stem+".param",stem+".bin","signs.param","signs.bin","speed-digits.onnx"}) {
@@ -46,6 +51,10 @@ final class Engine implements AutoCloseable {
     void reset(){clear(handle);}
     int render(Image image, Surface target, int rotation, long time,int layers,float referenceX,float horizon) {
         if(target==null || !target.isValid() || handle==0)return 0;
+        int mask=SignSettings.mask(preferences);int[] seconds=SignSettings.durations(preferences);
+        if(mask!=signMask || !java.util.Arrays.equals(seconds,signSeconds)){
+            configureSigns(handle,mask,seconds);signMask=mask;signSeconds=seconds;
+        }
         Image.Plane[] p=image.getPlanes();
         if(p.length!=3 || p[0].getPixelStride()!=1)return -1;
         Rect r=image.getCropRect();

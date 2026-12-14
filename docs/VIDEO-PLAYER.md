@@ -2,16 +2,17 @@
 
 RoadView 0.4.6 separates the video controls from the application menu.
 
-![Paused player showing the larger seek handle and play icon](images/player-0.4.6.png)
+![Paused player with seek handle, play icon and playback speed arrows](images/player-speed-0.4.6.png)
 
 This emulator screenshot shows the controls while paused; its performance
 counters are not a physical-device benchmark.
 
 - Drag the large round handle to seek. Its visible diameter is 28 dp and its touch area is 56 dp high.
 - Use the play/pause icon to start or stop playback.
+- At the right end, use the up arrow to increase speed and the down arrow to decrease it. The selected speed appears beside the arrows and is remembered when reopening a video. Steps are 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3 and 4x.
 - Tap the video once to show or hide the player controls. They hide after five seconds without interaction. The RoadView menu and source buttons remain available.
 - Double-tap the left or right half to go back or forward five seconds.
-- Hold the left half to rewind; hold the right half to fast-forward. Release to return to the previous paused/playing state.
+- Hold the left half to rewind; hold the right half to fast-forward. Release to return to the selected playback speed and previous paused/playing state.
 
 Seeking a paused video keeps it paused. Scrubbing during playback resumes playback at the chosen position. Seeking cannot go before the start or beyond the end.
 
@@ -34,3 +35,7 @@ The earlier short-clip test checked reported positions and missed this fragmente
 `qa/FragmentedMp4IndexTest.java` checks all 750 segment offsets, unchanged media payload, reads crossing the inserted index, duration, EOF, ordinary-file fallback and rejection of a truncated fixture. The original videos remain private test inputs and are not included in the repository or APK.
 
 These are local integration checks, not a physical CC4 or OnePlus performance result. The application still plays video only; it does not add an audio playback path.
+
+## Speed-control validation
+
+The arrows, bounds, seek handle and restoration of the selected rate were exercised through Android touch events. Decoded timestamps verified 0.5x and 2x on a 640x360/30-fps development fixture. The original 1080p/60-fps clip exceeded the software emulator's decoding throughput at 2x; its speed check did not pass. Selecting a rate is not a guarantee that every codec/device can sustain it. Higher rates keep image conversion near 30 frames per wall-clock second instead of multiplying the rendering load. Physical CC4 and OnePlus playback rates remain to be measured.

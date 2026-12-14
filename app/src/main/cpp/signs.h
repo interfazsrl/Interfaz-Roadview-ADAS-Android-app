@@ -203,6 +203,17 @@ public:
         cv::Canny(gray,edges,55,120);
         vector<vector<cv::Point>> circles;
         cv::findContours(edges,circles,cv::RETR_LIST,cv::CHAIN_APPROX_SIMPLE);
+        // A black cancellation stripe reaches the rim and splits the white face
+        // into two open semicircles. Reconnect that stripe in the proposal mask;
+        // the neural classifier still sees the untouched RGB crop.
+        cv::Mat neutral;cv::inRange(hsv,cv::Scalar(0,0,105),cv::Scalar(180,75,255),neutral);
+        for(int kernel:{5,11}){
+            cv::Mat joined;cv::morphologyEx(neutral,joined,cv::MORPH_CLOSE,
+                cv::getStructuringElement(cv::MORPH_ELLIPSE,{kernel,kernel}));
+            vector<vector<cv::Point>> repaired;
+            cv::findContours(joined,repaired,cv::RETR_EXTERNAL,cv::CHAIN_APPROX_SIMPLE);
+            circles.insert(circles.end(),repaired.begin(),repaired.end());
+        }
         for(const auto& c:circles){
             auto r=cv::boundingRect(c);float ratio=float(r.width)/r.height;
             if(c.size()<8 || r.width<8 || r.height<8 || r.width>width*.13f ||
@@ -447,7 +458,7 @@ public:
         float firstHeight=0,maxHeight=0,passedAt=-1;
         bool active=false,gap=false;
         int64_t confirmed=-1;
-        bool retired=false,enteredCurve=false;
+        bool retired=false,enteredCurve=false,replacedCurve=false;
         float straightProgress=0;
         int64_t unseenMovingMs=0;
     };
@@ -464,12 +475,20 @@ private:
     int64_t markingSince=-1,lastMarking=-1,passingSuppressedAt=-1;
     LaneCurve::Style timedMarking=LaneCurve::Unknown;
     bool passingSuppressed=false;
+    uint32_t displayMask=0x1ffff;
+    // Seconds: persistent speed/passing have no expiry. Other signs always do.
+    std::array<int,17> lifetimes{{0,0,10,10,10,0,3,10,5,5,5,3,3,10,2,2,0}};
+    int64_t lifetime(SignKind kind)const{return int64_t(lifetimes[size_t(kind)])*1000;}
     static bool junction(SignKind k){return k==SignKind::Yield || k==SignKind::Priority || k==SignKind::Stop;}
     void clear(SignKind k){
         if(k==SignKind::NoPassing)rememberedPassing={};
         for(auto& i:items)if(i.sign.kind==k){i.active=false;i.retired=true;}
     }
     void confirmedEvent(const Sign& s,int64_t time,int64_t first){
+        if(s.kind==SignKind::CurveLeft || s.kind==SignKind::CurveRight){
+            auto opposite=s.kind==SignKind::CurveLeft?SignKind::CurveRight:SignKind::CurveLeft;
+            for(auto& i:items)if(i.sign.kind==opposite){i.active=false;i.retired=true;i.replacedCurve=true;}
+        }
         if(s.kind==SignKind::NoPassing && first>passingSuppressedAt){
             passingSuppressed=false;
             rememberedPassing=s;
@@ -498,12 +517,17 @@ private:
         if(s.kind==SignKind::EndAll){rememberedSpeed={};speedHistory.clear();clear(SignKind::Speed);clear(SignKind::NoPassing);}
     }
 public:
+    void configure(uint32_t mask,const int* seconds,int count){
+        displayMask=mask;
+        for(int i=1;i<std::min(count,16);++i)
+            if(i!=int(SignKind::Speed) && i!=int(SignKind::NoPassing))lifetimes[i]=std::clamp(seconds[i],1,30);
+    }
     void reset(){items.clear();progress=0;crossingPassedAt=junctionPassedAt=railwayPassedAt=-1;speedHistory.clear();rememberedSpeed=rememberedPassing={};speedSeen=-1;markingRestriction=false;lastAdvance=lastMovement=-1;markingSince=lastMarking=passingSuppressedAt=-1;timedMarking=LaneCurve::Unknown;passingSuppressed=false;}
     // Display policy, not a legal permission decision. Require a supported
     // adjacent lane across the left divider; road edges never count as dividers.
     // Missing geometry breaks the consecutive observation interval.
     void leftMarking(bool known,bool physicalEdge,LaneCurve::Style style,bool anotherLane,int64_t time){
-        bool eligible=known && !physicalEdge && anotherLane &&
+        bool eligible=known && !physicalEdge && (anotherLane || style==LaneCurve::Dashed) &&
             (style==LaneCurve::Solid || style==LaneCurve::Dashed);
         bool continuous=lastMarking>=0 && time>=lastMarking && time-lastMarking<=250;
         lastMarking=time;
@@ -513,7 +537,7 @@ public:
         }
         if(style==LaneCurve::Solid){
             if(time-markingSince>5000){markingRestriction=true;passingSuppressed=false;}
-        }else if(time-markingSince>10000){
+        }else if(time-markingSince>=2000){
             markingRestriction=false;
             if(!passingSuppressed){
                 passingSuppressed=true;passingSuppressedAt=time;clear(SignKind::NoPassing);
@@ -530,7 +554,10 @@ public:
         }),items.end());
     }
     void observe(const vector<Sign>& observations,int64_t time) {
+        SignKind curve=SignKind::None;float bestCurve=0;
+        for(const auto& s:observations)if((s.kind==SignKind::CurveLeft || s.kind==SignKind::CurveRight) && s.confidence>bestCurve){curve=s.kind;bestCurve=s.confidence;}
         for(auto& s:observations){
+            if((s.kind==SignKind::CurveLeft || s.kind==SignKind::CurveRight) && s.kind!=curve)continue;
             if(s.kind==SignKind::NoPassing && time<=passingSuppressedAt)continue;
             if((s.kind==SignKind::Pedestrian || s.kind==SignKind::Crossing) && time<=crossingPassedAt)continue;
             if(junction(s.kind) && time<=junctionPassedAt)continue;
@@ -542,6 +569,7 @@ public:
             }
             if(!match){items.push_back({s,1,time,time,s.box.height,s.box.height,-1,false,false});continue;}
             if(time<=match->seen)continue;
+            if(match->replacedCurve){*match=Item{s,1,time,time,s.box.height,s.box.height,-1,false,false};continue;}
             match->sign=s;match->seen=time;match->hits++;match->maxHeight=std::max(match->maxHeight,s.box.height);
             match->unseenMovingMs=0;
             match->passedAt=-1;match->gap=false;
@@ -567,7 +595,7 @@ public:
             auto& box=i.sign.box;
             if(i.sign.kind==SignKind::Yield || i.sign.kind==SignKind::Priority){
                 if(moving && time>i.seen)i.unseenMovingMs+=std::min(dt,time-i.seen);
-                if(i.unseenMovingMs>=10000){i.active=false;i.retired=true;continue;}
+                if(i.unseenMovingMs>=lifetime(i.sign.kind)){i.active=false;i.retired=true;continue;}
             }
             bool side=box.x<.14f || box.br().x>.86f || box.br().y>.62f;
             bool approached=i.maxHeight>.045f || i.maxHeight>i.firstHeight*1.35f;
@@ -589,7 +617,7 @@ public:
                     immediateRailwayPassed=true;
             }
             if(i.sign.kind==SignKind::CurveLeft || i.sign.kind==SignKind::CurveRight){
-                if(time-i.seen>=10000){i.active=false;i.retired=true;continue;}
+                if(time-i.seen>=lifetime(i.sign.kind)){i.active=false;i.retired=true;continue;}
                 if(bend==1){i.enteredCurve=true;i.straightProgress=0;}
                 else if(bend==0 && i.enteredCurve)i.straightProgress+=std::clamp(measuredProgress,0.f,.1f);
                 else i.straightProgress=0;
@@ -599,11 +627,10 @@ public:
             // crossing. These reminders have a finite unseen fallback as well.
             bool local=i.sign.kind==SignKind::Stop || i.sign.kind==SignKind::Railway ||
                 i.sign.kind==SignKind::Pedestrian || i.sign.kind==SignKind::Crossing;
-            if(local && time-i.seen>=30000){i.active=false;i.retired=true;continue;}
+            if(local && time-i.seen>=lifetime(i.sign.kind)){i.active=false;i.retired=true;continue;}
             // End markers are events; keep their badge briefly, then remove it.
             bool end=i.sign.kind==SignKind::EndAll || i.sign.kind==SignKind::EndSpeed || i.sign.kind==SignKind::EndPassing || i.sign.kind==SignKind::EndPriority;
-            int64_t lifetime=i.sign.kind==SignKind::Radar?10000:i.sign.kind==SignKind::EndSpeed?5000:3000;
-            if((end || i.sign.kind==SignKind::Radar) && time-i.confirmed>=lifetime){i.active=false;i.retired=true;}
+            if((end || i.sign.kind==SignKind::Radar) && time-i.confirmed>=lifetime(i.sign.kind)){i.active=false;i.retired=true;}
         }
         if(immediateRailwayPassed)passedRailway(time);
         items.erase(std::remove_if(items.begin(),items.end(),[&](const auto& i){
@@ -624,6 +651,7 @@ public:
         if(markingRestriction && std::none_of(out.begin(),out.end(),[](auto& s){return s.kind==SignKind::NoPassing;})){
             Sign paint;paint.kind=SignKind::NoPassing;paint.label=-2;out.push_back(paint);
         }
+        out.erase(std::remove_if(out.begin(),out.end(),[&](const Sign& s){return !(displayMask&(1u<<int(s.kind)));}),out.end());
         std::stable_sort(out.begin(),out.end(),[](const auto& a,const auto& b){return int(a.kind)<int(b.kind);});
         if(out.size()>7)out.resize(7);
         return out;

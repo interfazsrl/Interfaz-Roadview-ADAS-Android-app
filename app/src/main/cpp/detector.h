@@ -1,6 +1,7 @@
 #pragma once
 #include "gate.h"
 #include "facing.h"
+#include "roadside_artifacts.h"
 #include <net.h>
 #include <layer.h>
 #include <gpu.h>
@@ -188,7 +189,11 @@ public:
             for(auto& kept:selected) {
                 if (det.person()==kept.person() && det.bike()==kept.bike() && overlap(det.box,kept.box)>.50f) {duplicate=true;break;}
             }
-            if(!duplicate && det.person() && stackedSigns(rgba,det.box,bounds))continue;
+            if(!duplicate && det.person()){
+                float sx=float(rgba.cols)/bounds.width,sy=float(rgba.rows)/bounds.height;
+                cv::Rect crop=Rect(det.box.x*sx,det.box.y*sy,det.box.width*sx,det.box.height*sy)&Rect(0,0,rgba.cols,rgba.rows);
+                if(stackedSigns(rgba,det.box,bounds) || constructionDelineator(rgba,crop))continue;
+            }
             if (!duplicate) selected.push_back(det);
             if (selected.size()>=48) break;
         }

@@ -164,6 +164,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             public void seekBy(long delta){clipCommand(clip->clip.seekBy(delta));}
             public void beginHold(int direction){clipCommand(clip->clip.beginHold(direction));}
             public void endHold(){clipCommand(ClipSource::endHold);}
+            public void rate(float value){prefs.edit().putFloat("videoRate",value).apply();clipCommand(clip->clip.setRate(value));}
         });
         hud.setOnApplyWindowInsetsListener((v,i)->{
             DisplayCutout d=i.getDisplayCutout();

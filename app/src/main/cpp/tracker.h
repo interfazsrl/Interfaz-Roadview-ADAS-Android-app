@@ -535,6 +535,14 @@ public:
 inline int category(int label) {
     switch(label){case 0:return 1;case 1:case 3:return 2;case 7:return 3;case 5:return 4;default:return 0;}
 }
+inline bool displayed(const Track& t,int flags){
+    return t.visible && (flags&(1<<category(t.label))) && (t.person() || (flags&t.directionMask()));
+}
+inline vector<Track> displayOccluders(const vector<Track>& tracks,int flags){
+    vector<Track> out;
+    for(const auto& t:tracks)if(displayed(t,flags))out.push_back(t);
+    return out;
+}
 inline void paint(cv::Mat& rgba, cv::Size ref, const vector<Track>& tracks,int flags=65535,int lead=-1) {
     const float sx=float(rgba.cols)/ref.width, sy=float(rgba.rows)/ref.height;
     const float unit=rgba.rows/720.f;
@@ -556,8 +564,7 @@ inline void paint(cv::Mat& rgba, cv::Size ref, const vector<Track>& tracks,int f
     }();
     for(const auto& t:tracks){
         const int kind=category(t.label);
-        if(!t.visible || !(flags&(1<<kind)))continue;
-        if(!t.person() && !(flags&t.directionMask()))continue;
+        if(!displayed(t,flags))continue;
         const auto& b=t.box;
         int x0=cvRound(b.x*sx),y0=cvRound(b.y*sy),x1=cvRound(b.br().x*sx),y1=cvRound(b.br().y*sy);
         int w=x1-x0,h=y1-y0;

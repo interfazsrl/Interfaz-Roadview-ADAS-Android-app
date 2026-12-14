@@ -36,6 +36,7 @@ final class ClipSource implements Source {
     ClipSource(Context c,Uri uri, Handler loop, Sink sink,long start,boolean paused) {
         this.context=c;this.uri=uri;this.loop=loop;this.sink=sink;
         this.position=start;this.paused=paused;
+        rate=Math.max(.1f,Math.min(4f,c.getSharedPreferences("settings",0).getFloat("videoRate",1f)));
     }
     @Override public void start() throws Exception {
         extractor=new MediaExtractor();
@@ -98,7 +99,7 @@ final class ClipSource implements Source {
     void endHold(){
         if(holdDirection==0)return;
         long target=holdPosition+holdDirection*(SystemClock.elapsedRealtime()-holdClock)*(holdDirection<0?6:4);
-        holdDirection=0;rate=1f;loop.removeCallbacks(shuttle);
+        holdDirection=0;loop.removeCallbacks(shuttle);
         paused=!holdResume;
         // A release can arrive while a previous preview is still being decoded.
         // Finish at the release-time target, not at that older preview.
@@ -112,6 +113,11 @@ final class ClipSource implements Source {
         if(!paused || showAfterSeek){startClock=-1;loop.post(step);}
         publishProgress();
     }
+    void setRate(float value){
+        if(!Float.isFinite(value))return;
+        rate=Math.max(.1f,Math.min(4f,value));startClock=-1;
+    }
+    float playbackRate(){return rate;}
     void seek(long target) {
         if(closed)return;
         try {
@@ -158,11 +164,14 @@ final class ClipSource implements Source {
             long pts=info.presentationTimeUs;
             long now=SystemClock.elapsedRealtime();
             boolean eos=(info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
-            if(info.size>0 && pts>=seekUs && (lastShownUs<0 || pts-lastShownUs>=29000)) {
+            // Keep rendering near 30 frames per wall-clock second at higher
+            // rates. Decoding 2x must not double expensive image conversions.
+            long frameStep=(long)(29000*Math.max(1f,rate));
+            if(info.size>0 && pts>=seekUs && (lastShownUs<0 || pts-lastShownUs>=frameStep)) {
                 if(startClock<0)startClock=now-(long)(pts/1000/rate);
                 long wait=startClock+(long)(pts/1000/rate)-now;
                 if(wait>1){loop.postDelayed(step,Math.min(wait,40));return;}
-                if(wait>=-65 || showAfterSeek || eos || pts-lastShownUs>130000) {
+                if(wait>=-65 || showAfterSeek || eos || pts-lastShownUs>130000*Math.max(1f,rate)) {
                     if(wait<-130)startClock=now-(long)(pts/1000/rate);
                     try(Image image=decoder.getOutputImage(held)){
                         if(image==null)throw new IllegalStateException("Decoder did not supply YUV");

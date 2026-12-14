@@ -14,7 +14,7 @@ class LaneDisplay {
     struct PanelFoot {float x,y,height,depth;};
 
     static void panel(cv::Mat& out,const PanelFoot& a,const PanelFoot& b,
-                      const vector<Track>& tracks,float sx,float sy,float warning){
+                      const vector<Track>& tracks,float sx,float sy,float warning,float proximity){
         float width=std::abs(b.x-a.x);
         if(width<2)return;
         int left=std::max(0,cvCeil(std::min(a.x,b.x)));
@@ -36,14 +36,46 @@ class LaneDisplay {
                 float edge=std::max(upright,unit(rim+.5f-std::min(y-top,floor-y)));
                 float strength=warning>=0?depth*warning*(.55f+.45f*edge):
                     depth*(.105f+edge*(.23f+.62f*z*z));
-                blend(out.at<cv::Vec4b>(y,x),warning>=0?cv::Vec3b(255,32,31):cv::Vec3b(255,255,255),strength);
+                cv::Vec3b tint(255,255,255);
+                if(proximity>=0 && warning<0){
+                    float p=unit(proximity);
+                    tint=cv::Vec3b(cvRound(30+225*std::min(1.f,p*2)),cvRound(225-193*std::max(0.f,p*2-1)),31);
+                    strength=depth*(.18f+edge*.65f);
+                }
+                if(warning>=0)tint=cv::Vec3b(255,32,31);
+                blend(out.at<cv::Vec4b>(y,x),tint,strength);
             }
         }
     }
 
 public:
+    static void coupleTips(LaneCurve& left,LaneCurve& right,int h,float horizon){
+        float top=std::max({left.top,right.top,horizon*h+2});
+        float near=std::min(left.bottom,right.bottom),span=near-top;
+        if(span<h*.12f)return;
+        float anchor=top+.45f*span,base=top+.75f*span;
+        float width=right.at(base)-left.at(base);
+        if(width<12 || base<=horizon*h+4)return;
+        auto originalLeft=left,originalRight=right;
+        left.top=right.top=top;
+        for(int side=0;side<2;side++){
+            auto& line=side?right:left;
+            vector<Point> knots;
+            for(auto p:line.knots)if(p.y>anchor)knots.push_back(p);
+            for(int j=8;j>=0;j--){
+                float y=top+(anchor-top)*j/8.f;
+                float a=originalLeft.at(y),b=originalRight.at(y),mid=(a+b)*.5f;
+                float projected=width*(y-horizon*h)/(base-horizon*h);
+                float weight=.85f*(anchor-y)/(anchor-top);
+                float gap=(b-a)*(1-weight)+projected*weight;
+                if(gap<2)return;
+                knots.push_back({mid+(side?.5f:-.5f)*gap,y});
+            }
+            line.knots=std::move(knots);
+        }
+    }
     static void draw(cv::Mat& out,const LaneCurve& p,const vector<Track>& tracks,
-                     int w,int h,int sign,float limit,LaneCurve::Style style,float clearance=-1.f,float horizon=.48f,float warning=-1.f){
+                     int w,int h,int sign,float limit,LaneCurve::Style style,float clearance=-1.f,float horizon=.48f,float warning=-1.f,float proximity=-1.f){
         float sx=float(out.cols)/w,sy=float(out.rows)/h;
         horizon=std::clamp(horizon,.2f,.72f);
         float top=std::max({p.top,limit,horizon*h+2});
@@ -79,6 +111,7 @@ public:
             for(int k=0;k<3;k++){rim[k]=cvRound(a[k]+f*(b[k]-a[k]));core[k]=cvRound(rim[k]+.3f*(255-rim[k]));}
         }
         if(!known){rim={152,174,184};core={216,227,233};}
+        if(warning>=0){rim={255,32,31};core={255,91,90};}
         float widthScale=std::clamp(.65f+.55f*p.slope,.84f,1.56f);
         auto halfWidth=[&](float f){
             return .9f+out.cols*(known?.033f:.008f)*f*widthScale;
@@ -110,7 +143,7 @@ public:
         for(float near=h-1.f;near>top;){
             float stride=std::max(h*.022f,(near-horizon*h)*.191f);
             float a=near,b=near-stride*.88f;
-            if(a<=bottom && b>=top && a-b>2 && depth(a)>.10f)panel(out,foot(a),foot(b),tracks,sx,sy,warning);
+            if(a<=bottom && b>=top && a-b>2 && depth(a)>.10f)panel(out,foot(a),foot(b),tracks,sx,sy,warning,proximity);
             near-=stride;
         }
     }

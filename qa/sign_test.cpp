@@ -53,21 +53,26 @@ int main() {
     confirm(SignKind::Radar,0,10300); // same still-visible panel must stay retired
     state.advance(10500,0,true);assert(!has(SignKind::Radar,-1,10500));
     state.reset();confirm(SignKind::CurveRight,0,0);
-    state.advance(10199,0,true,-1);assert(has(SignKind::CurveRight,-1,10199));
-    state.advance(10200,0,true,-1);assert(!has(SignKind::CurveRight,-1,10200)); // unseen fallback
+    state.advance(2199,0,true,-1);assert(has(SignKind::CurveRight,-1,2199));
+    state.advance(2200,0,true,-1);assert(!has(SignKind::CurveRight,-1,2200)); // two-second unseen fallback
     state.reset();confirm(SignKind::CurveRight,0,0);
     state.advance(1100,.03f,true,1);
     for(int t=1200;t<1500;t+=100)state.advance(t,0,true,0);
     assert(has(SignKind::CurveRight,-1,1500)); // stationary is not geometric passage
     for(int t=1600;t<2600;t+=100)state.advance(t,.03f,true,0);
     assert(!has(SignKind::CurveRight,-1,2600));
-    state.reset();confirm(SignKind::CurveLeft,0,0);confirm(SignKind::CurveLeft,0,4000);
-    state.advance(10200,0,true,-1);assert(has(SignKind::CurveLeft,-1,10200));
-    state.advance(14200,0,true,-1);assert(!has(SignKind::CurveLeft,-1,14200));
+    state.reset();confirm(SignKind::CurveLeft,0,0);confirm(SignKind::CurveLeft,0,1000);
+    state.advance(3199,0,true,-1);assert(has(SignKind::CurveLeft,-1,3199));
+    state.advance(3200,0,true,-1);assert(!has(SignKind::CurveLeft,-1,3200));
+    state.reset();confirm(SignKind::CurveLeft,0,0);confirm(SignKind::CurveRight,0,500);
+    assert(has(SignKind::CurveRight) && !has(SignKind::CurveLeft));
+    confirm(SignKind::CurveLeft,0,1000);
+    assert(has(SignKind::CurveLeft) && !has(SignKind::CurveRight));
     // Every local reminder has an expiry fallback, even when passage geometry fails.
     for(auto k:{SignKind::Stop,SignKind::Railway,SignKind::Pedestrian,SignKind::Crossing}){
-        state.reset();confirm(k,0,0);state.advance(30199,0,true);
-        assert(has(k,-1,30199));state.advance(30200,0,true);assert(!has(k,-1,30200));
+        int ttl=(k==SignKind::Pedestrian || k==SignKind::Crossing)?5000:10000;
+        state.reset();confirm(k,0,0);state.advance(ttl+199,0,true);
+        assert(has(k,-1,ttl+199));state.advance(ttl+200,0,true);assert(!has(k,-1,ttl+200));
     }
     // Give way and priority count moving source time only, reset on re-observation.
     for(auto k:{SignKind::Yield,SignKind::Priority}){
@@ -119,8 +124,8 @@ int main() {
     for(int t=0;t<=5000;t+=100)state.leftMarking(true,false,LaneCurve::Solid,true,t);
     assert(!has(SignKind::NoPassing));state.leftMarking(true,false,LaneCurve::Solid,true,5100);
     assert(has(SignKind::NoPassing));
-    for(int t=5200;t<=15200;t+=100)state.leftMarking(true,false,LaneCurve::Dashed,true,t);
-    assert(has(SignKind::NoPassing));state.leftMarking(true,false,LaneCurve::Dashed,true,15300);
+    for(int t=5200;t<7200;t+=100)state.leftMarking(true,false,LaneCurve::Dashed,false,t);
+    assert(has(SignKind::NoPassing));state.leftMarking(true,false,LaneCurve::Dashed,false,7200);
     assert(!has(SignKind::NoPassing));
     for(int t=15400;t<=20500;t+=100)state.leftMarking(true,false,LaneCurve::Solid,true,t);
     assert(has(SignKind::NoPassing)); // five seconds of solid can re-arm the display
@@ -130,10 +135,10 @@ int main() {
     for(int t=8000;t<16000;t+=100)state.leftMarking(true,false,LaneCurve::Solid,false,t);
     assert(!has(SignKind::NoPassing)); // no evidence of another lane
     state.reset();confirm(SignKind::NoPassing,0,0);
-    for(int t=300;t<=10300;t+=100)state.leftMarking(true,false,LaneCurve::Dashed,true,t);
-    assert(has(SignKind::NoPassing));state.leftMarking(true,false,LaneCurve::Dashed,true,10400);
+    for(int t=300;t<2300;t+=100)state.leftMarking(true,false,LaneCurve::Dashed,false,t);
+    assert(has(SignKind::NoPassing));state.leftMarking(true,false,LaneCurve::Dashed,false,2300);
     assert(!has(SignKind::NoPassing));
-    confirm(SignKind::NoPassing,0,9900);assert(!has(SignKind::NoPassing)); // late worker result
+    confirm(SignKind::NoPassing,0,1900);assert(!has(SignKind::NoPassing)); // late worker result
     confirm(SignKind::NoPassing,0,11000);assert(has(SignKind::NoPassing)); // newly observed sign
     confirm(SignKind::EndPassing,0,12000);assert(!has(SignKind::NoPassing));
     state.reset();

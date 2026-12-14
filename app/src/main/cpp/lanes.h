@@ -16,7 +16,7 @@ class Lanes {
     cv::Mat previous;
     struct Meaning {LaneCurve::Style value=LaneCurve::Unknown,pending=LaneCurve::Unknown;
         float confidence=0,edgeConfidence=0;bool edge=false;float offset=0;
-        int64_t seen=-1,lastDash=-1,lastEdge=-1;};
+        int64_t seen=-1,lastDash=-1,lastEdge=-1,interiorSince=-1;};
     Meaning meaning[2];
     int64_t tipSeen[2]={-1,-1},baseSeen[2]={-1,-1};
     bool advanced[2]={false,false},followable[2]={false,false};
@@ -213,7 +213,7 @@ class Lanes {
         }
         e.gaps=flanked;e.span=near-far;e.coverage=valid?float(present)/valid:0;
         if(e.span<.12f*h || valid<e.span*.65f)return e;
-        if(flanked>=1 && maxGap>=.028f*h && e.coverage<.86f)e.style=LaneCurve::Dashed;
+        if(flanked>=1 && maxGap>=.028f*h && e.coverage<.94f)e.style=LaneCurve::Dashed;
         else if(e.span>.22f*h && e.coverage>.88f && maxGap<.028f*h)e.style=LaneCurve::Solid;
         return e;
     }
@@ -239,6 +239,12 @@ class Lanes {
         bool edge=materialEdge;
         m.edgeConfidence=std::clamp(m.edgeConfidence+(edge?elapsed:-elapsed*2),0.f,700.f);
         if(edge)m.lastEdge=time;
+        // Fresh paint outside this boundary proves that it is an interior
+        // divider. A missing curb observation alone does not erase road edges.
+        if(outerPaint && !materialEdge){
+            if(m.interiorSince<0)m.interiorSince=time;
+            if(time-m.interiorSince>=700){m.edge=false;m.edgeConfidence=0;}
+        }else m.interiorSince=-1;
         if(m.edgeConfidence>=350 && !m.edge){
 #ifdef ROADVIEW_LANE_QA
             fprintf(stderr,"Road edge confirmed: side=%d time=%lld\n",k,(long long)time);
@@ -257,13 +263,16 @@ class Lanes {
             styleProbe.bottom=std::min(.967f*h,styleProbe.bottom+.09f*h);
         }
         auto evidence=paintEvidence(styleProbe,gray,tracks);
+#ifdef ROADVIEW_STYLE_QA
+        if(k==0 && time%330==0)fprintf(stderr,"style t=%lld candidate=%d span=%.1f coverage=%.2f gaps=%d prior=%d confidence=%.1f\n",(long long)time,evidence.style,evidence.span,evidence.coverage,evidence.gaps,m.value,m.confidence);
+#endif
         auto candidate=evidence.style;
         if(candidate==LaneCurve::Solid && m.value==LaneCurve::Dashed && evidence.span<.29f*h)
             candidate=LaneCurve::Unknown;
-        if(candidate==LaneCurve::Dashed && m.value==LaneCurve::Solid && evidence.gaps<2)
-            candidate=LaneCurve::Unknown;
+        // One fully flanked gap is sufficient evidence when observed repeatedly.
+        // Requiring two in one image permanently latched solid on long dashes.
         if(candidate==LaneCurve::Dashed)m.lastDash=time;
-        if(candidate==LaneCurve::Unknown)return m.value;
+        if(candidate==LaneCurve::Unknown){m.confidence=std::max(0.f,m.confidence-elapsed*.25f);return m.value;}
         if(candidate==m.value){m.confidence=std::max(0.f,m.confidence-elapsed);return m.value;}
         if(candidate==LaneCurve::Solid && m.value==LaneCurve::Dashed && time-m.lastDash<900)return m.value;
         if(m.pending!=candidate){m.pending=candidate;m.confidence=0;}
@@ -645,7 +654,8 @@ public:
         for(auto& list:series)list.clear();
         lead=proposal=-1;votes=0;lastMatch=-1;laneFraction=-1;visibleCount=dashCount=0;
     }
-    int draw(cv::Mat& out,const cv::Mat& gray,const vector<Track>& tracks,int64_t time,bool render=true,bool adjacent=true,bool centering=false,float referenceX=.5f,float horizon=.48f){
+    int draw(cv::Mat& out,const cv::Mat& gray,const vector<Track>& tracks,int64_t time,bool render=true,bool adjacent=true,bool centering=false,float referenceX=.5f,float horizon=.48f,int displayFlags=262143){
+        const auto occluders=displayOccluders(tracks,displayFlags);
         int w=gray.cols,h=gray.rows;visibleCount=dashCount=0;
 #ifdef ROADVIEW_LANE_QA
         reasons[0]=reasons[1]=0;fresh[0]=fresh[1]=0;
@@ -833,11 +843,20 @@ public:
             float y=std::min({side[0].line.bottom,side[1].line.bottom,.88f*h});
             float a=side[0].line.at(y),b=side[1].line.at(y),width=b-a;
             float camera=std::clamp(referenceX,.15f,.85f)*w;
-            if(width>.12f*w && a<camera && b>camera){
+            if(width>.12f*w){
                 clearance[0]=std::clamp(2*(camera-a)/width,0.f,1.f);
                 clearance[1]=std::clamp(2*(b-camera)/width,0.f,1.f);
             }
         }
+        // Both rendered tips stop at the same measured depth. Do not extend an
+        // uncertain far tip independently into the sky or the opposite lane.
+        float sharedTop=aligned?std::max(side[0].line.top,side[1].line.top):0;
+        LaneCurve displayPath[2]={side[0].line,side[1].line};
+        if(aligned)LaneDisplay::coupleTips(displayPath[0],displayPath[1],h,horizon);
+        select(tracks,w,h,time);
+        float proximity=-1;
+        for(const auto& t:tracks)if(t.id==lead && displayed(t,displayFlags))
+            proximity=std::clamp((t.box.height/h-.17f)/.30f,0.f,1.f);
         int count=0;
         for(int k=0;k<2;++k){
             const auto& obs=side[k];const auto& p=obs.line;
@@ -847,8 +866,8 @@ public:
                 ++count;
                 if(obs.seen==time || advanced[k] || p.style==LaneCurve::Solid){
                     ++visibleCount;dashCount+=p.style==LaneCurve::Dashed;
-                    if(render)LaneDisplay::draw(out,p,tracks,w,h,k?1:-1,(aligned?.485f:.57f)*h,
-                                               appearance[k],centering?clearance[k]:-1.f,horizon,departure.opacity(k,time));
+                    if(render)LaneDisplay::draw(out,displayPath[k],occluders,w,h,k?1:-1,std::max(sharedTop,(aligned?.485f:.57f)*h),
+                                               appearance[k],centering?clearance[k]:-1.f,horizon,departure.opacity(k,time),proximity);
                 }
             }
             if(!adjacent)continue;
@@ -873,11 +892,10 @@ public:
                 }
                 if(q.bottom-limit<.022f*h || q.slope<.21f)continue;
                 ++visibleCount;dashCount+=q.style==LaneCurve::Dashed;
-                if(render)renderAdjacent(out,q,tracks,w,h,limit);
+                if(render)renderAdjacent(out,q,occluders,w,h,limit);
             }
         }
         for(int k=0;k<2;k++)followable[k]=side[k].hits && (side[k].seen==time || advanced[k]);
-        select(tracks,w,h,time);
         return count;
     }
 };

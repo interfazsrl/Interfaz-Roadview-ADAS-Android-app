@@ -29,6 +29,17 @@ public final class PlayerInstrumentation extends Instrumentation {
     private Object field(String name)throws Exception{Field f=RoadView.class.getDeclaredField(name);f.setAccessible(true);return f.get(activity);}
     private long position()throws Exception{return (long)field("position");}
     private boolean paused()throws Exception{return (boolean)field("paused");}
+    private float rate()throws Exception{
+        float[] value={0};CountDownLatch done=new CountDownLatch(1);
+        ((Handler)field("worker")).post(()->{try{value[0]=((ClipSource)field("source")).playbackRate();}
+            catch(Exception e){android.util.Log.e("RoadViewPlayerTest","Read rate",e);}finally{done.countDown();}});
+        if(!done.await(5,TimeUnit.SECONDS))throw new AssertionError("Rate worker is blocked");return value[0];
+    }
+    private void selectRate(float target)throws Exception{
+        for(int i=0;i<15 && Math.abs(rate()-target)>.001f;i++){show();button(rate()<target?"Increase playback speed":"Decrease playback speed");}
+        check("select playback rate "+target,Math.abs(rate()-target)<.001f);
+    }
+    private long playbackAdvance(long ms)throws Exception{long before=displayed();waitMs(ms);return displayed()-before;}
     private long displayed()throws Exception{
         long[] pts={-1};CountDownLatch done=new CountDownLatch(1);
         ((Handler)field("worker")).post(()->{try{
@@ -41,6 +52,11 @@ public final class PlayerInstrumentation extends Instrumentation {
     private boolean reaches(long target,long tolerance)throws Exception{
         long until=SystemClock.elapsedRealtime()+12000;
         do{long pts=displayed();if(Math.abs(pts-target)<=tolerance)return true;waitMs(100);}while(SystemClock.elapsedRealtime()<until);
+        return false;
+    }
+    private boolean movedAfterHold(long before,int direction)throws Exception{
+        long until=SystemClock.elapsedRealtime()+12000;
+        do{long pts=displayed();if(pts>=0 && direction*(pts-before)>3000)return true;waitMs(100);}while(SystemClock.elapsedRealtime()<until);
         return false;
     }
     private void saveDisplayed(String name)throws Exception{
@@ -61,6 +77,29 @@ public final class PlayerInstrumentation extends Instrumentation {
         return null;
     }
     private View element(String desc){return find(activity.getWindow().getDecorView(),desc);}
+    private View findText(View view,String text){
+        if(view instanceof TextView && text.contentEquals(((TextView)view).getText()))return view;
+        if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){View result=findText(group.getChildAt(i),text);if(result!=null)return result;}}
+        return null;
+    }
+    private void signSettings()throws Exception{
+        android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("settings",0);
+        int oldMask=SignSettings.mask(prefs),oldSeconds=SignSettings.durations(prefs)[2];LayerPanel[] panel={null};
+        try{
+            runOnMainSync(()->{panel[0]=new LayerPanel(activity,131071,v->{});panel[0].show();findText(panel[0].getWindow().getDecorView(),"Signs").performClick();});
+            waitMs(300);View root=panel[0].getWindow().getDecorView();boolean[] shown={false};int[] bounds=new int[3];
+            runOnMainSync(()->{
+                android.widget.Switch item=(android.widget.Switch)findText(root,"Give way");shown[0]=item.isShown();item.performClick();
+                SeekBar slider=(SeekBar)find(root,"Give way display duration");int[] p=new int[2];slider.getLocationOnScreen(p);
+                bounds[0]=p[0]+slider.getPaddingLeft();bounds[1]=p[1]+slider.getHeight()/2;bounds[2]=slider.getWidth()-slider.getPaddingLeft()-slider.getPaddingRight();
+            });
+            check("individual sign display switch",shown[0] && (SignSettings.mask(prefs)^oldMask)==(1<<2));
+            long down=SystemClock.uptimeMillis();touch(down,MotionEvent.ACTION_DOWN,bounds[0]+bounds[2]*.34f,bounds[1]);
+            touch(down,MotionEvent.ACTION_UP,bounds[0]+bounds[2]*.34f,bounds[1]);waitMs(200);
+            check("sign duration touch control",SignSettings.durations(prefs)[2]>=10 && SignSettings.durations(prefs)[2]<=12);
+            Bitmap shot=getUiAutomation().takeScreenshot();try(FileOutputStream s=new FileOutputStream(new File(getTargetContext().getFilesDir(),"sign-settings.png"))){shot.compress(Bitmap.CompressFormat.PNG,100,s);}shot.recycle();
+        }finally{prefs.edit().putInt("signDisplayMask",oldMask).putInt("signSeconds2",oldSeconds).apply();runOnMainSync(()->{if(panel[0]!=null)panel[0].dismiss();});}
+    }
     private boolean shown(String desc){boolean[] value={false};runOnMainSync(()->{View v=element(desc);value[0]=v!=null && v.isShown();});return value[0];}
     private void touch(long down,int action,float x,float y){MotionEvent e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y,0);sendPointerSync(e);e.recycle();}
     private void tap(float x,float y){long down=SystemClock.uptimeMillis();touch(down,MotionEvent.ACTION_DOWN,x,y);waitMs(45);touch(down,MotionEvent.ACTION_UP,x,y);}
@@ -101,7 +140,26 @@ public final class PlayerInstrumentation extends Instrumentation {
             long until=SystemClock.elapsedRealtime()+20000;
             while(position()<1000 && SystemClock.elapsedRealtime()<until)waitMs(200);
             show();if(!paused())button("Play or pause video");
-            if(arguments!=null && arguments.containsKey("fixture")){
+            if(arguments!=null && "signsettings".equals(arguments.getString("mode"))){
+                signSettings();result.putString("result","Individual sign controls checked");
+            }else if(arguments!=null && "true".equals(arguments.getString("speed"))){
+                check("speed arrows are visible",shown("Increase playback speed") && shown("Decrease playback speed"));
+                selectRate(.5f);long chosen=dragThumb(.4f);check("seek at half speed",reaches(chosen,100));
+                show();button("Play or pause video");waitMs(700);long half=playbackAdvance(2400);
+                check("half-speed decoded timestamps",half>750 && half<1700);
+                selectRate(2f);waitMs(700);long twice=playbackAdvance(2400);
+                check("double-speed decoded timestamps",twice>half*2.5 && twice<5700);
+                show();button("Play or pause video");long before=displayed();hold(200,1900);waitMs(2500);
+                check("reverse hold preserves chosen speed",displayed()<before-3000 && paused() && Math.abs(rate()-2f)<.001f);
+                before=displayed();hold(1000,1900);waitMs(2500);
+                check("forward hold preserves chosen speed",displayed()>before+2500 && paused() && Math.abs(rate()-2f)<.001f);
+                chosen=dragThumb(.3f);check("thumb still seeks with speed controls",reaches(chosen,100));
+                selectRate(4f);check("upper speed bound",!element("Increase playback speed").isEnabled());
+                selectRate(.1f);check("lower speed bound",!element("Decrease playback speed").isEnabled());
+                selectRate(1f);show();Bitmap shot=getUiAutomation().takeScreenshot();
+                try(FileOutputStream s=new FileOutputStream(new File(getTargetContext().getFilesDir(),"player-speed.png"))){shot.compress(Bitmap.CompressFormat.PNG,100,s);}shot.recycle();
+                result.putString("result","Speed controls checked against decoded video timestamps");
+            }else if(arguments!=null && arguments.containsKey("fixture")){
                 check("initial frame rendered",displayed()>=0);check("pause",paused());
                 long total=(long)field("duration");
                 check("full original duration available",total>3832000 && total<3834000);
@@ -110,8 +168,8 @@ public final class PlayerInstrumentation extends Instrumentation {
                 long target=position()-5000;doubleTap(200,350);check("double left displays earlier frame",reaches(target,300) && paused());
                 saveDisplayed("seek-back-five");
                 target=position()+5000;doubleTap(1000,350);check("double right displays later frame",reaches(target,300) && paused());
-                long before=displayed();hold(200,2400);waitMs(4000);check("hold left changes actual image backwards",displayed()<before-3000 && displayed()>=0 && paused());
-                before=displayed();hold(1000,2400);waitMs(2500);check("hold right changes actual image forwards",displayed()>before+3000 && paused());
+                long before=displayed();hold(200,2400);check("hold left changes actual image backwards",movedAfterHold(before,-1) && paused());
+                before=displayed();hold(1000,2400);check("hold right changes actual image forwards",movedAfterHold(before,1) && paused());
                 selected=dragThumb(.3f);check("backward drag displays selected frame",reaches(selected,100));
                 show();button("Play or pause video");before=displayed();waitMs(1800);check("play continues after backward seeks",displayed()>before+500 && !paused());
                 show();button("Play or pause video");

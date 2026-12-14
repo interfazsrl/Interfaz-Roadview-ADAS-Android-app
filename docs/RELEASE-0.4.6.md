@@ -1,5 +1,7 @@
 # RoadView 0.4.6
 
+The current replacement also adds up/down playback-speed arrows, per-sign visibility and duration controls, two-second chevron expiry and dashed-divider cancellation, paired lane-tip rendering, red crossing ribbons and filtered vehicle occlusion. [Current corrections and validation limits](ROAD-CORRECTIONS-20261214.md).
+
 The video player now has a larger seek thumb and touch area, an icon-only
 play/pause button, and independent player controls. Controls hide after five
 seconds or a single video tap; another tap brings them back without hiding the

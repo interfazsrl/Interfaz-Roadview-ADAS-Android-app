@@ -15,8 +15,8 @@ final class LayerPanel extends Dialog {
     private static final int OPTIONAL=1024|8192|16384|32768;
     private final RoadView host;
     private final IntConsumer update;
-    private final TextView[] directionTabs=new TextView[3],sectionTabs=new TextView[4];
-    private final LinearLayout[] sections=new LinearLayout[4];
+    private final TextView[] directionTabs=new TextView[3],sectionTabs=new TextView[5];
+    private final LinearLayout[] sections=new LinearLayout[5];
     private Switch unknown,crossing,still,profile;
     private ScrollView scroll;
     private int bits;
@@ -55,7 +55,7 @@ final class LayerPanel extends Dialog {
         header.addView(done,dp(76),dp(48));sheet.addView(header,-1,-2);
         LinearLayout navigation=stack(false);
         navigation.setBackground(shape(0xff071017,12));navigation.setPadding(dp(3),dp(3),dp(3),dp(3));
-        String[] names={"Detections","Lanes","Calibration","Performance"};
+        String[] names={"Detections","Lanes","Calibration","Performance","Signs"};
         for(int i=0;i<names.length;i++){
             final int index=i;
             TextView tab=sectionTabs[i]=text(names[i],13,LIGHT);tab.setGravity(Gravity.CENTER);
@@ -72,7 +72,7 @@ final class LayerPanel extends Dialog {
         }
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        detections(sections[0]);lanes(sections[1]);calibration(sections[2]);performance(sections[3]);
+        detections(sections[0]);lanes(sections[1]);calibration(sections[2]);performance(sections[3]);signs(sections[4]);
         setContentView(outer);markDirection(mode());section(0);
     }
     @Override protected void onStart(){
@@ -108,8 +108,6 @@ final class LayerPanel extends Dialog {
         crossing=toggle(body,"Crossing",13,0xffffb75a);
         still=toggle(body,"Likely stationary",14,MUTED);
         profile=toggle(body,"Motion unclear",15,0xffb6cfee);
-        heading(body,"TRAFFIC SIGNS");
-        toggle(body,"Traffic signs",17,ORANGE);
         heading(body,"BOX APPEARANCE");
         toggle(body,"Inner glow",6,CYAN);toggle(body,"Orange corners",7,ORANGE);
     }
@@ -123,6 +121,8 @@ final class LayerPanel extends Dialog {
         heading(body,"CENTERING COLORS");
         note(body,"This mode replaces the paint colors. Both sides are green at the lane center. A side gradually turns red as the camera approaches it. Gray means the boundary pair is uncertain.");
         note(body,"Set the reference point and horizon in the Calibration section.");
+        heading(body,"LEAD VEHICLE PROXIMITY");
+        note(body,"Side panels gradually turn from green to red as the lead vehicle occupies more image height. This visual estimate is not a calibrated distance or collision warning.");
     }
     private void calibration(LinearLayout body){
         heading(body,"CAMERA REFERENCE");
@@ -131,6 +131,38 @@ final class LayerPanel extends Dialog {
         button.setGravity(Gravity.CENTER);button.setBackground(shape(0x2030efd5,12));
         button.setOnClickListener(v->{dismiss();host.calibrateCamera();});
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(54));p.topMargin=dp(12);body.addView(button,p);
+    }
+    private void signs(LinearLayout body){
+        heading(body,"SIGN DISPLAY");
+        toggle(body,"Traffic signs",17,ORANGE);
+        note(body,"Choose which detected signs are shown. End markers still clear restrictions when their icons are hidden. Times use video time during playback.");
+        android.content.SharedPreferences prefs=host.getSharedPreferences("settings",0);
+        int[] seconds=SignSettings.durations(prefs);
+        for(int i=1;i<SignSettings.NAMES.length;i++){
+            final int kind=i;
+            Switch visible=new Switch(host);visible.setText(SignSettings.NAMES[i]);visible.setTextColor(LIGHT);
+            visible.setTextSize(15);visible.setThumbTintList(tint());visible.setMinHeight(dp(48));
+            visible.setChecked((SignSettings.mask(prefs)&(1<<i))!=0);
+            visible.setOnCheckedChangeListener((v,on)->{
+                int mask=SignSettings.mask(prefs);
+                prefs.edit().putInt("signDisplayMask",on?mask|(1<<kind):mask&~(1<<kind)).apply();
+            });
+            body.addView(visible,-1,-2);
+            if(seconds[i]==0){note(body,"Until an ending event or a replacement restriction.");continue;}
+            String basis=(i==2 || i==3)?"Moving time without detection":(i==6 || i==10 || i==11 || i==12 || i==13)?"After confirmation":"After last detection";
+            TextView duration=text(basis+": "+seconds[i]+" s",13,MUTED);body.addView(duration,-1,dp(30));
+            SeekBar slider=new SeekBar(host);slider.setMax(29);slider.setProgress(seconds[i]-1);
+            slider.setContentDescription(SignSettings.NAMES[i]+" display duration");
+            slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar s,int progress,boolean user){
+                    duration.setText(basis+": "+(progress+1)+" s");
+                    if(user)prefs.edit().putInt("signSeconds"+kind,progress+1).apply();
+                }
+                public void onStartTrackingTouch(SeekBar s){}
+                public void onStopTrackingTouch(SeekBar s){}
+            });
+            body.addView(slider,-1,dp(48));
+        }
     }
     private void performance(LinearLayout body){
         heading(body,"DETECTION PROFILE");

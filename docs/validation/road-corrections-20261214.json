@@ -1,0 +1,352 @@
+{
+  "version": "0.4.6",
+  "version_code": 10,
+  "apk_sha256": "45c933276020acff3c066268c22fdb8f5b464041140539b5fe8ea1fdd13a603b",
+  "signature_sha256": "c65179a39f12fc7fe8364d6b4edf4de23d8df403cb4ff2f54a68e047347dc7c0",
+  "native_tests": [
+    "sign semantics and lifetimes",
+    "displayed occluders",
+    "single-gap solid-to-dashed transition",
+    "paired lane tips",
+    "red crossing",
+    "panel proximity",
+    "perspective invariance",
+    "left/right departure integration"
+  ],
+  "player_original": [
+    {
+      "name": "initial frame rendered",
+      "passed": true,
+      "position_ms": 1283,
+      "displayed_ms": 1283,
+      "paused": true
+    },
+    {
+      "name": "pause",
+      "passed": true,
+      "position_ms": 1283,
+      "displayed_ms": 1283,
+      "paused": true
+    },
+    {
+      "name": "full original duration available",
+      "passed": true,
+      "position_ms": 1283,
+      "displayed_ms": 1283,
+      "paused": true
+    },
+    {
+      "name": "thumb follows finger before release to 0.5",
+      "passed": true,
+      "position_ms": 1283,
+      "displayed_ms": 1283,
+      "paused": true
+    },
+    {
+      "name": "long clip scrub displays selected frame",
+      "passed": true,
+      "position_ms": 1930733,
+      "displayed_ms": 1930733,
+      "paused": true
+    },
+    {
+      "name": "double left displays earlier frame",
+      "passed": true,
+      "position_ms": 1925733,
+      "displayed_ms": 1925733,
+      "paused": true
+    },
+    {
+      "name": "double right displays later frame",
+      "passed": true,
+      "position_ms": 1930733,
+      "displayed_ms": 1930733,
+      "paused": true
+    },
+    {
+      "name": "hold left changes actual image backwards",
+      "passed": true,
+      "position_ms": 1918649,
+      "displayed_ms": 1918649,
+      "paused": true
+    },
+    {
+      "name": "hold right changes actual image forwards",
+      "passed": true,
+      "position_ms": 1926733,
+      "displayed_ms": 1926733,
+      "paused": true
+    },
+    {
+      "name": "thumb follows finger before release to 0.3",
+      "passed": true,
+      "position_ms": 1926733,
+      "displayed_ms": 1926733,
+      "paused": true
+    },
+    {
+      "name": "backward drag displays selected frame",
+      "passed": true,
+      "position_ms": 1151083,
+      "displayed_ms": 1151083,
+      "paused": true
+    },
+    {
+      "name": "play continues after backward seeks",
+      "passed": true,
+      "position_ms": 1153266,
+      "displayed_ms": 1153266,
+      "paused": false
+    },
+    {
+      "name": "thumb follows finger before release to 0.98",
+      "passed": true,
+      "position_ms": 1153349,
+      "displayed_ms": 1153349,
+      "paused": true
+    },
+    {
+      "name": "seek near end of original clip",
+      "passed": true,
+      "position_ms": 3755683,
+      "displayed_ms": 3755683,
+      "paused": true
+    },
+    {
+      "name": "thumb follows finger before release to 0.02",
+      "passed": true,
+      "position_ms": 3755683,
+      "displayed_ms": 3755683,
+      "paused": true
+    },
+    {
+      "name": "seek from end to start",
+      "passed": true,
+      "position_ms": 77049,
+      "displayed_ms": 77049,
+      "paused": true
+    },
+    {
+      "name": "repeated backwards skip settles",
+      "passed": true,
+      "position_ms": 67049,
+      "displayed_ms": 67049,
+      "paused": true
+    },
+    {
+      "name": "thumb follows finger before release to 0.6",
+      "passed": true,
+      "position_ms": 67049,
+      "displayed_ms": 67049,
+      "paused": true
+    },
+    {
+      "name": "second forward drag",
+      "passed": true,
+      "position_ms": 2318649,
+      "displayed_ms": 2318649,
+      "paused": true
+    },
+    {
+      "name": "thumb follows finger before release to 0.4",
+      "passed": true,
+      "position_ms": 2318983,
+      "displayed_ms": 2318983,
+      "paused": false
+    },
+    {
+      "name": "drag during playback resumes on chosen frame",
+      "passed": true,
+      "position_ms": 1534783,
+      "displayed_ms": 1534783,
+      "paused": false
+    },
+    {
+      "name": "auto-hide preserves app menu",
+      "passed": true,
+      "position_ms": 1534916,
+      "displayed_ms": 1534916,
+      "paused": true
+    },
+    {
+      "name": "single tap restores player",
+      "passed": true,
+      "position_ms": 1534916,
+      "displayed_ms": 1534916,
+      "paused": true
+    },
+    {
+      "name": "single tap hides only player",
+      "passed": true,
+      "position_ms": 1534916,
+      "displayed_ms": 1534916,
+      "paused": true
+    }
+  ],
+  "player_speed_640x360": [
+    {
+      "name": "speed arrows are visible",
+      "passed": true,
+      "position_ms": 2133,
+      "displayed_ms": 2133,
+      "paused": true
+    },
+    {
+      "name": "select playback rate 0.5",
+      "passed": true,
+      "position_ms": 2133,
+      "displayed_ms": 2133,
+      "paused": true
+    },
+    {
+      "name": "thumb follows finger before release to 0.4",
+      "passed": true,
+      "position_ms": 2133,
+      "displayed_ms": 2133,
+      "paused": true
+    },
+    {
+      "name": "seek at half speed",
+      "passed": true,
+      "position_ms": 24000,
+      "displayed_ms": 24000,
+      "paused": true
+    },
+    {
+      "name": "half-speed decoded timestamps",
+      "passed": true,
+      "position_ms": 25700,
+      "displayed_ms": 25766,
+      "paused": false
+    },
+    {
+      "name": "select playback rate 2.0",
+      "passed": true,
+      "position_ms": 28800,
+      "displayed_ms": 28866,
+      "paused": false
+    },
+    {
+      "name": "double-speed decoded timestamps",
+      "passed": true,
+      "position_ms": 34933,
+      "displayed_ms": 35133,
+      "paused": false
+    },
+    {
+      "name": "reverse hold preserves chosen speed",
+      "passed": true,
+      "position_ms": 26166,
+      "displayed_ms": 26166,
+      "paused": true
+    },
+    {
+      "name": "forward hold preserves chosen speed",
+      "passed": true,
+      "position_ms": 32233,
+      "displayed_ms": 32233,
+      "paused": true
+    },
+    {
+      "name": "thumb follows finger before release to 0.3",
+      "passed": true,
+      "position_ms": 32233,
+      "displayed_ms": 32233,
+      "paused": true
+    },
+    {
+      "name": "thumb still seeks with speed controls",
+      "passed": true,
+      "position_ms": 18033,
+      "displayed_ms": 18033,
+      "paused": true
+    },
+    {
+      "name": "select playback rate 4.0",
+      "passed": true,
+      "position_ms": 18033,
+      "displayed_ms": 18033,
+      "paused": true
+    },
+    {
+      "name": "upper speed bound",
+      "passed": true,
+      "position_ms": 18033,
+      "displayed_ms": 18033,
+      "paused": true
+    },
+    {
+      "name": "select playback rate 0.1",
+      "passed": true,
+      "position_ms": 18033,
+      "displayed_ms": 18033,
+      "paused": true
+    },
+    {
+      "name": "lower speed bound",
+      "passed": true,
+      "position_ms": 18033,
+      "displayed_ms": 18033,
+      "paused": true
+    },
+    {
+      "name": "select playback rate 1.0",
+      "passed": true,
+      "position_ms": 18033,
+      "displayed_ms": 18033,
+      "paused": true
+    }
+  ],
+  "speed_original_1080p60": "2x throughput check failed on the emulator software decoder; controls and seeking passed.",
+  "construction_reference_panels": {
+    "rejected": 12,
+    "total": 12,
+    "reviewed_pedestrians_retained": 11,
+    "pedestrians_total": 11
+  },
+  "lane_road_replay": {
+    "curve_frames": 1200,
+    "left_dash_frames": 480,
+    "remaining": "Left-contour dropouts remain."
+  },
+  "sign_targets": {
+    "correct": 59,
+    "missed": 0,
+    "wrong_class": 1,
+    "correctly_ignored": 0,
+    "false_display_class": 1,
+    "targets": 61,
+    "targets_with_any_wrong_scan": 3,
+    "positive_targets": 60,
+    "negative_targets": 1,
+    "first_scan_correct_targets": 55,
+    "first_scan_wrong_targets": 2
+  },
+  "end_of_overtaking_extra_events": {
+    "previous": 0,
+    "candidate": 3,
+    "events": 4,
+    "protocol": "Eight scans per still frame; not live recall."
+  },
+  "unpromoted": [
+    "linear and nonlinear billboard gates",
+    "four pothole model candidates"
+  ],
+  "windows_lab": "Unchanged version 1.3, same existing release asset.",
+  "sign_settings_ui": [
+    {
+      "name": "individual sign display switch",
+      "passed": true,
+      "position_ms": 1450,
+      "displayed_ms": 1450,
+      "paused": true
+    },
+    {
+      "name": "sign duration touch control",
+      "passed": true,
+      "position_ms": 1450,
+      "displayed_ms": 1450,
+      "paused": true
+    }
+  ]
+}

@@ -252,6 +252,7 @@ public:
     cv::Mat lastClean;
     int64_t lastPts=0;
     void reset() { lastClean.release();++epoch;tracker.reset();lanes.reset();signTimeline.reset();roadProgress.reset();crossing.reset();age=0; }
+    void configureSigns(int mask,const int* seconds,int count){signTimeline.configure(mask,seconds,count);}
     void process(cv::Mat& rgba,const cv::Mat& gray,int64_t time,ANativeWindow* window,float* stats,int flags,float referenceX,float horizon) {
         std::unique_ptr<Result> ready;
         {
@@ -301,7 +302,7 @@ public:
                 cv::Mat view(buf.height,buf.width,CV_8UC4,buf.bits,buf.stride*4);
                 rgba.copyTo(view);
                 if(cut || !(flags&(32|2048)))lanes.reset();
-                if(flags&(32|2048))lanes.draw(view,gray,tracker.tracks(),time,flags&32,flags&4096,flags&65536,referenceX,horizon);
+                if(flags&(32|2048))lanes.draw(view,gray,tracker.tracks(),time,flags&32,flags&4096,flags&65536,referenceX,horizon,flags);
                 paint(view,gray.size(),tracker.tracks(),flags,lanes.target());
                 if(showSigns){
                     float progress=roadProgress.advance(gray,tracker.tracks(),time,horizon);
@@ -335,6 +336,12 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_interfaz_roadview_Engine_close(JNIEnv*,jclass,jlong ptr) { delete reinterpret_cast<Engine*>(ptr); }
 extern "C" JNIEXPORT void JNICALL
 Java_com_interfaz_roadview_Engine_clear(JNIEnv*,jclass,jlong ptr) { if(ptr)reinterpret_cast<Engine*>(ptr)->reset(); }
+extern "C" JNIEXPORT void JNICALL
+Java_com_interfaz_roadview_Engine_configureSigns(JNIEnv* env,jclass,jlong ptr,jint mask,jintArray durations){
+    if(!ptr || !durations || env->GetArrayLength(durations)!=16)return;
+    jint seconds[16];env->GetIntArrayRegion(durations,0,16,seconds);
+    if(!env->ExceptionCheck())reinterpret_cast<Engine*>(ptr)->configureSigns(mask,seconds,16);
+}
 extern "C" JNIEXPORT jint JNICALL
 Java_com_interfaz_roadview_Engine_draw(JNIEnv* env,jclass,jlong ptr,jobject surface,
         jobject y,jobject u,jobject v,jint sy,jint su,jint sv,jint pu,jint pv,
