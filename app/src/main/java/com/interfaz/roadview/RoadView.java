@@ -26,7 +26,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private Source source;
     private Engine engine;
     private volatile int generation;
-    private boolean foreground,ready,asked,scrubbing;
+    private boolean foreground,ready,asked;
     private boolean gpu,hidden,capturing;
     private LaneEditor editor;
     private CameraCalibration calibration;
@@ -46,8 +46,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private FrameLayout root,hud;
     private SurfaceView preview;
     private LinearLayout timeline;
-    private TextView camera,clips,mode,compute,stats,note,play,clock;
-    private SeekBar seek;
+    private TextView camera,clips,mode,compute,stats,note;
+    private VideoControls player;
     private SharedPreferences prefs;
     private float aspect=16f/9;
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -93,9 +93,10 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         root.addView(preview,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         preview.getHolder().addCallback(this);
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fit(aspect));
+        View gestureArea=new View(this);
+        root.addView(gestureArea,new FrameLayout.LayoutParams(-1,-1));
         hud=new FrameLayout(this);
         root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
-        root.setOnClickListener(v->{hidden=!hidden;hud.setVisibility(hidden?View.INVISIBLE:View.VISIBLE);});
         LinearLayout identity=panel(Gravity.TOP|Gravity.START,16,14);
         layersButton=action("\u2630",v->new LayerPanel(this,layers,this::setLayers).show());
         layersButton.setTextSize(25);layersButton.setTextColor(MINT);
@@ -151,22 +152,18 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         timeline.getLayoutParams().width=-1;
         FrameLayout.LayoutParams tl=(FrameLayout.LayoutParams)timeline.getLayoutParams();
         tl.topMargin=0;
-        play=action("Pause",v->worker.post(()->{if(source instanceof ClipSource)((ClipSource)source).toggle();}));
-        timeline.addView(play,dp(86),dp(38));
-        seek=new SeekBar(this);seek.setMax(10000);
-        seek.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
-        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(MINT));
-        timeline.addView(seek,new LinearLayout.LayoutParams(0,dp(38),1));
-        clock=label("0:00",12,WHITE,true);clock.setPadding(0,0,dp(12),0);timeline.addView(clock);
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar bar){scrubbing=true;}
-            public void onProgressChanged(SeekBar bar,int progress,boolean user){
-                if(user)clock.setText(stamp(duration*progress/10000)+" / "+stamp(duration));
+        player=new VideoControls(this,gestureArea,timeline,new VideoControls.Actions(){
+            public void toggle(){clipCommand(ClipSource::toggle);}
+            public void beginScrub(){clipCommand(ClipSource::beginScrub);}
+            public void endScrub(long target){
+                final int token=generation;
+                clipCommand(clip->{clip.endScrub(target);runOnUiThread(()->{
+                    if(token==generation){player.seekAcknowledged();player.progress(position,duration,paused);}
+                });});
             }
-            public void onStopTrackingTouch(SeekBar bar){
-                final long ms=duration*bar.getProgress()/10000;scrubbing=false;
-                worker.post(()->{if(source instanceof ClipSource)((ClipSource)source).seek(ms);});
-            }
+            public void seekBy(long delta){clipCommand(clip->clip.seekBy(delta));}
+            public void beginHold(int direction){clipCommand(clip->clip.beginHold(direction));}
+            public void endHold(){clipCommand(ClipSource::endHold);}
         });
         hud.setOnApplyWindowInsetsListener((v,i)->{
             DisplayCutout d=i.getDisplayCutout();
@@ -175,6 +172,10 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         });
         setContentView(root);
         refresh();
+    }
+    private void clipCommand(java.util.function.Consumer<ClipSource> command){
+        final int token=generation;
+        worker.post(()->{if(token==generation && source instanceof ClipSource)command.accept((ClipSource)source);});
     }
     private void markFrame(){
         if(capturing || editor!=null || !foreground || !ready)return;
@@ -202,7 +203,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
                 if(token!=generation || !foreground || editor!=null)return;
                 if(clip==null)stop();
                 else {position=ms;paused=!resume;}
-                hud.setVisibility(View.INVISIBLE);
+                player.suspend();hud.setVisibility(View.INVISIBLE);
                 editor=new LaneEditor(this,frame,ms,clip==null?"camera":"video",group,
                     ()->closeEditor(token,resume));
                 editor.setPadding(hud.getPaddingLeft(),hud.getPaddingTop(),hud.getPaddingRight(),hud.getPaddingBottom());
@@ -213,6 +214,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private void closeEditor(int token,boolean resume){
         if(editor==null || editor.busy())return;
         root.removeView(editor);editor=null;hidden=false;hud.setVisibility(View.VISIBLE);
+        player.show();
         if(token!=generation || video==null){restart();return;}
         if(resume)worker.post(()->{
             if(token==generation && source instanceof ClipSource)((ClipSource)source).toggle();
@@ -239,14 +241,15 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         active(camera,video==null);active(clips,video!=null);
         mode.setText(MODE[profile]+"  \u21bb");
         compute.setText(gpu?"Auto":"CPU");compute.setTextColor(MINT);
-        timeline.setVisibility(video==null?View.GONE:View.VISIBLE);
+        player.enable(video!=null);
         stats.setText("Starting");
     }
     void calibrateCamera(){
         if(calibration!=null)return;
         final float oldX=referenceX,oldY=horizon;
+        player.suspend();
         hud.setVisibility(View.INVISIBLE);
-        Runnable finish=()->{root.removeView(calibration);calibration=null;hidden=false;hud.setVisibility(View.VISIBLE);};
+        Runnable finish=()->{root.removeView(calibration);calibration=null;hidden=false;hud.setVisibility(View.VISIBLE);player.show();};
         calibration=new CameraCalibration(this,preview,referenceX,horizon,
             (x,y)->{referenceX=x;horizon=y;},
             ()->{prefs.edit().putFloat("referenceX",referenceX).putFloat("horizon",horizon).apply();finish.run();},
@@ -296,8 +299,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         super.onSaveInstanceState(b);b.putParcelable("clip",video);b.putLong("time",position);b.putBoolean("paused",paused);
     }
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
-    @Override protected void onResume(){super.onResume();foreground=true;restart();}
-    @Override protected void onPause(){foreground=false;stop();super.onPause();}
+    @Override protected void onResume(){super.onResume();foreground=true;restart();player.show();}
+    @Override protected void onPause(){foreground=false;player.suspend();stop();super.onPause();}
     @Override protected void onDestroy(){stop();thread.quitSafely();super.onDestroy();}
     @Override public void surfaceCreated(SurfaceHolder h){ready=true;restart();}
     @Override public void surfaceDestroyed(SurfaceHolder h){ready=false;stop();}
@@ -383,14 +386,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         @Override public void progress(long ms,long total,boolean stop){
             if(token!=generation)return;
             position=ms;duration=total;paused=stop;
-            post(()->{
-                play.setText(stop?"Play":"Pause");
-                if(!scrubbing){
-                    seek.setEnabled(total>0);
-                    seek.setProgress(total<=0?0:(int)(ms*10000/total));
-                    clock.setText(stamp(ms)+" / "+stamp(total));
-                }
-            });
+            post(()->player.progress(ms,total,stop));
         }
         @Override public void reset(){
             if(token==generation && engine!=null)engine.reset();

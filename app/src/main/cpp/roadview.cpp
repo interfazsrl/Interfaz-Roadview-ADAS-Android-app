@@ -306,7 +306,9 @@ public:
                 if(showSigns){
                     float progress=roadProgress.advance(gray,tracker.tracks(),time,horizon);
                     if(crossing.update(gray,rgba,time))signTimeline.passedCrossing(time);
-                    signTimeline.advance(time,progress,lanes.paired());
+                    signTimeline.leftMarking(lanes.knownBoundary(0),lanes.physicalEdge(0),lanes.stableStyle(0),
+                                             lanes.anotherLaneAcrossLeft(gray.rows,time),time);
+                    signTimeline.advance(time,progress,lanes.paired(),lanes.bendEvidence(gray.rows));
                     SignIcons::paint(view,signTimeline.visible(time));
                 }
                 // Only the Surface buffer has labels. Retain the owned image

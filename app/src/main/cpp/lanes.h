@@ -588,6 +588,43 @@ class Lanes {
     }
 public:
     bool paired()const{return pair;}
+    bool knownBoundary(int k)const{return followable[k] && side[k].hits>=2 && side[k].line.knots.size()>=2;}
+    bool physicalEdge(int k)const{return meaning[k].edge || side[k].line.curb;}
+    LaneCurve::Style stableStyle(int k)const{return meaning[k].value;}
+    // Three independently observed boundaries are needed to support another
+    // lane across the left divider. Two ego-lane edges alone are insufficient.
+    // Use shared image depths on curves; do not infer lane count from paint color.
+    static bool laneAcrossLeft(const LaneCurve& outer,const LaneCurve& left,const LaneCurve& right,int height){
+        if(left.curb || !outer.support || !left.support || !right.support ||
+           outer.knots.size()<2 || left.knots.size()<2 || right.knots.size()<2 || outer.roadScore<.65f)return false;
+        float near=std::min({outer.bottom,left.bottom,right.bottom,.92f*height});
+        float far=std::max({outer.top,left.top,right.top,.60f*height});
+        if(near-far<.12f*height)return false;
+        float nearGap=0,farGap=0;
+        for(int j=0;j<=4;j++){
+            float y=far+(near-far)*j/4.f;
+            float own=right.at(y)-left.at(y),other=left.at(y)-outer.at(y);
+            if(own<height*.045f || other<own*.55f || other>own*1.65f)return false;
+            if(j==0)farGap=other;if(j==4)nearGap=other;
+        }
+        return nearGap>farGap*1.20f;
+    }
+    bool anotherLaneAcrossLeft(int height,int64_t time)const{
+        if(!pair || !knownBoundary(0) || !knownBoundary(1) || physicalEdge(0))return false;
+        for(const auto& outer:series[0])if(outer.hits>=3 && time>=outer.seen && time-outer.seen<=200 &&
+            laneAcrossLeft(outer.line,side[0].line,side[1].line,height))return true;
+        return false;
+    }
+    int bendEvidence(int height)const{
+        if(!pair || !knownBoundary(0) || !knownBoundary(1))return -1;
+        float low=std::min(side[0].line.bottom,side[1].line.bottom);
+        float high=std::max(side[0].line.top,side[1].line.top);
+        if(low-high<height*.22f)return -1;
+        float middle=(low+high)*.5f;
+        auto centerAt=[&](float y){return (side[0].line.at(y)+side[1].line.at(y))*.5f;};
+        float departure=std::abs(centerAt(middle)-(centerAt(low)+centerAt(high))*.5f)/height;
+        return departure>.018f?1:departure<.007f?0:-1;
+    }
 #ifdef ROADVIEW_LANE_QA
     LaneCurve::Style displayStyle(int k)const{return meaning[k].value;}
     int reason(int k)const{return reasons[k];}

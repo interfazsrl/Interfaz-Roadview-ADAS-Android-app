@@ -1,0 +1,26 @@
+{
+  "base_sha256": "990eb25834ede9b146d71d88f02ebc79d5087b874811ad117d24db2478bb1e04",
+  "trained_sha256": "d8febd930c432f87fb222e91623f499c118aadc71c43927dd679a5a04813baf6",
+  "output_sha256": "a5fbbe2f6bcd461ea381bdc541db9531572fab202d2ccbfc1a2a6aff9836f5d8",
+  "classes": 171,
+  "updated_rows": [
+    160,
+    161
+  ],
+  "changed_tensors": [
+    "model.23.cv3.0.2.weight",
+    "model.23.cv3.0.2.bias",
+    "model.23.cv3.1.2.weight",
+    "model.23.cv3.1.2.bias",
+    "model.23.cv3.2.2.weight",
+    "model.23.cv3.2.2.bias",
+    "model.23.one2one_cv3.0.2.weight",
+    "model.23.one2one_cv3.0.2.bias",
+    "model.23.one2one_cv3.1.2.weight",
+    "model.23.one2one_cv3.1.2.bias",
+    "model.23.one2one_cv3.2.2.weight",
+    "model.23.one2one_cv3.2.2.bias"
+  ],
+  "nonselected_parameters": "Exact original tensors",
+  "note": "No newly added class channels and no inference ensemble. Native regression evaluation is still required."
+}

@@ -18,7 +18,7 @@ The neural stage trains an image-to-mask network on the generated examples. On i
 
 The final fifth of each video is held out with a ten-second buffer. Scores measure agreement with automatic teachers, not independently annotated road truth. Examine validation previews, especially curves, unpainted edges, rail tracks, fences, shadows and night scenes.
 
-**These exports are candidates. RoadView Android 0.4.5 does not load them automatically.** Keep the ZIP for evaluation and a later integrated model release. This workflow does not train vehicle or sign detection.
+**These exports are candidates. RoadView Android 0.4.6 does not load them automatically.** Keep the ZIP for evaluation and a later integrated model release. This workflow does not train vehicle or sign detection.
 
 ## Optional tools
 

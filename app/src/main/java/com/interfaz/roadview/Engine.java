@@ -24,7 +24,7 @@ final class Engine implements AutoCloseable {
     private int previousRotation=-1;
 
     Engine(Context context,int profile,boolean gpu) throws IOException {
-        File dir=new File(context.getFilesDir(),"models-045");
+        File dir=new File(context.getFilesDir(),"models-046-59e9d2a1");
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Cannot prepare model directory");
         String stem=profile==1 ? "yolox-nano":"yolox-tiny";
         for(String name:new String[]{stem+".param",stem+".bin","signs.param","signs.bin","speed-digits.onnx"}) {

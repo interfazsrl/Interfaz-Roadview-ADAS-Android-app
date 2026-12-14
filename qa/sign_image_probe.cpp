@@ -16,10 +16,10 @@ int main(int argc,char** argv){
         std::ifstream input(argv[2]);if(!input)throw std::runtime_error("Missing manifest");
         bool series=std::string(argv[3])=="series";
         int group,id,previous=-1;std::string path;
-        std::unique_ptr<rv::SignModel> model;
+        auto model=std::make_unique<rv::SignModel>(argv[1],true);
         std::cout<<std::fixed<<std::setprecision(6);
         while(input>>group>>id>>path){
-            if(!series || group!=previous)model=std::make_unique<rv::SignModel>(argv[1],true);
+            if(!series || group!=previous)model->reset();
             previous=group;
             cv::Mat bgr=cv::imread(path),rgba;
             if(bgr.empty())throw std::runtime_error("Unreadable image");

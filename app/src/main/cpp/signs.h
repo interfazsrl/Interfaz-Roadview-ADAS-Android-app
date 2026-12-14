@@ -6,18 +6,53 @@
 #include <map>
 
 namespace rv {
-enum class SignKind {None,Speed,Yield,Priority,Stop,NoPassing,EndPassing,Railway,Pedestrian,Crossing,EndSpeed,EndPriority,EndAll};
+enum class SignKind {None,Speed,Yield,Priority,Stop,NoPassing,EndPassing,Railway,Pedestrian,Crossing,EndSpeed,EndPriority,EndAll,Radar,CurveLeft,CurveRight};
 struct Sign {
     SignKind kind=SignKind::None;
     int value=0,label=-1;
     float confidence=0;
     Rect box; // normalized image coordinates
 };
+// Refine only a neurally detected chevron. Paint color never creates a box or a
+// sign. The middle of a > glyph lies to the right of its upper/lower wings.
+inline bool refineChevronDirection(const cv::Mat& rgba,Sign& sign) {
+    if(sign.label!=160 && sign.label!=161)return false;
+    cv::Rect r(cvRound(sign.box.x*rgba.cols),cvRound(sign.box.y*rgba.rows),
+               cvRound(sign.box.width*rgba.cols),cvRound(sign.box.height*rgba.rows));
+    r&=cv::Rect(0,0,rgba.cols,rgba.rows);if(r.width<12 || r.height<12)return false;
+    cv::Mat rgb,hsv;cv::resize(rgba(r),rgb,{64,64});cv::cvtColor(rgb,rgb,cv::COLOR_RGBA2RGB);cv::cvtColor(rgb,hsv,cv::COLOR_RGB2HSV);
+    vector<Point> red;
+    for(int y=3;y<61;y++)for(int x=3;x<61;x++){
+        auto p=hsv.at<cv::Vec3b>(y,x);if((p[0]<12 || p[0]>167) && p[1]>100 && p[2]>65)red.push_back({float(x),float(y)});
+    }
+    if(red.size()<60)return false;
+    float top=64,bottom=0;for(auto p:red){top=std::min(top,p.y);bottom=std::max(bottom,p.y);}
+    if(bottom-top<18)return false;
+    std::array<vector<float>,3> bins;
+    for(auto p:red){float y=(p.y-top)/(bottom-top);if(y>.14f && y<.30f)bins[0].push_back(p.x);
+        else if(y>.44f && y<.56f)bins[1].push_back(p.x);else if(y>.70f && y<.86f)bins[2].push_back(p.x);}
+    for(auto& bin:bins)if(bin.size()<8)return false;
+    // A ring has two separated red lobes in the middle row. Its median can
+    // jump to either lobe; the centroid stays centered and rejects the ring.
+    auto centroid=[](const vector<float>& xs){float total=0;for(float x:xs)total+=x;return total/xs.size();};
+    float direction=centroid(bins[1])-(centroid(bins[0])+centroid(bins[2]))*.5f;
+    if(std::abs(direction)<3)return false;
+    sign.label=direction>0?160:161;
+    sign.kind=direction>0?SignKind::CurveRight:SignKind::CurveLeft;
+    return true;
+}
 inline SignKind signKind(int label,int& value) {
     value=0;
     static constexpr int speed[]={10,20,25,30,40,50,60,70,80,90,100,110,120};
     if(label>=55 && label<=67){value=speed[label-55];return SignKind::Speed;}
     switch(label){
+        case 160:return SignKind::CurveRight;
+        case 161:return SignKind::CurveLeft;
+        case 0:case 1:case 2:case 3:return SignKind::None; // no triangular bend warnings
+        case 171:return SignKind::Radar;
+        case 172:value=5;return SignKind::Speed;
+        case 173:value=35;return SignKind::Speed;
+        case 174:value=130;return SignKind::Speed;
         case 34:return SignKind::Yield; case 35:return SignKind::Stop;
         case 36:case 23:case 148:return SignKind::Priority;
         case 37:return SignKind::EndPriority;
@@ -94,7 +129,7 @@ public:
 };
 
 // Color is only a proposal mechanism. Every crop must still pass the full
-// 171-class neural classifier; neither color nor geometry emits a sign by itself.
+// neural classifier; neither color nor geometry emits a sign by itself.
 class SignRegions {
 public:
     static vector<cv::Rect> propose(const cv::Mat& rgba,const vector<Detection>& vehicles,cv::Size bounds) {
@@ -217,6 +252,7 @@ public:
         if(net.load_param((dir+"/signs.param").c_str()) || net.load_model((dir+"/signs.bin").c_str()))
             throw std::runtime_error("Cannot load traffic sign model");
     }
+    void reset(){cycle=cursor=0;recent.clear();misses=0;}
     vector<Sign> detect(const cv::Mat& rgba,const vector<Detection>& vehicles,cv::Size bounds) const {
         constexpr int edge=320;
         vector<Tile> tiles;
@@ -256,12 +292,12 @@ public:
         constexpr float norm[]={1.f/255,1.f/255,1.f/255};input.substract_mean_normalize(nullptr,norm);
         ncnn::Mat output;auto ex=net.create_extractor();
         if(ex.input("in0",input) || ex.extract("out0",output) || output.dims!=2 ||
-           output.w!=2100 || output.h!=175 || output.elempack!=1)
+           output.w!=2100 || (output.h!=175 && output.h!=179 && output.h!=180) || output.elempack!=1)
             throw std::runtime_error("Unexpected traffic sign model output");
         vector<Sign> candidates;
         for(int i=0;i<output.w;i++) {
             int best=0;float score=output.row(4)[i];
-            for(int c=1;c<171;c++)if(output.row(c+4)[i]>score){score=output.row(c+4)[i];best=c;}
+            for(int c=1;c<output.h-4;c++)if(output.row(c+4)[i]>score){score=output.row(c+4)[i];best=c;}
             if(score<.55f)continue;
             int value;auto kind=signKind(best,value);if(kind==SignKind::None)continue;
             float cx=output.row(0)[i],cy=output.row(1)[i],bw=output.row(2)[i],bh=output.row(3)[i];
@@ -288,6 +324,7 @@ public:
         }
         vector<Sign> readable;
         for(auto& sign:selected){
+            if((sign.label==160 || sign.label==161) && !refineChevronDirection(rgba,sign))continue;
 #ifdef ROADVIEW_SIGN_QA
             fprintf(stderr,"candidate label=%d confidence=%.3f x=%.3f y=%.3f w=%.3f h=%.3f number=%d\n",sign.label,sign.confidence,sign.box.x,sign.box.y,sign.box.width,sign.box.height,sign.kind==SignKind::Speed?digits.number(rgba,sign.box):-1);
 #endif
@@ -409,23 +446,95 @@ public:
         int64_t first=0,seen=0;
         float firstHeight=0,maxHeight=0,passedAt=-1;
         bool active=false,gap=false;
+        int64_t confirmed=-1;
+        bool retired=false,enteredCurve=false;
+        float straightProgress=0;
+        int64_t unseenMovingMs=0;
     };
 private:
     vector<Item> items;
     float progress=0;
     int64_t crossingPassedAt=-1;
+    int64_t junctionPassedAt=-1,railwayPassedAt=-1;
+    vector<Sign> speedHistory;
+    Sign rememberedSpeed,rememberedPassing;
+    int64_t speedSeen=-1;
+    bool markingRestriction=false;
+    int64_t lastAdvance=-1,lastMovement=-1;
+    int64_t markingSince=-1,lastMarking=-1,passingSuppressedAt=-1;
+    LaneCurve::Style timedMarking=LaneCurve::Unknown;
+    bool passingSuppressed=false;
     static bool junction(SignKind k){return k==SignKind::Yield || k==SignKind::Priority || k==SignKind::Stop;}
+    void clear(SignKind k){
+        if(k==SignKind::NoPassing)rememberedPassing={};
+        for(auto& i:items)if(i.sign.kind==k){i.active=false;i.retired=true;}
+    }
+    void confirmedEvent(const Sign& s,int64_t time,int64_t first){
+        if(s.kind==SignKind::NoPassing && first>passingSuppressedAt){
+            passingSuppressed=false;
+            rememberedPassing=s;
+            // A newly confirmed sign starts a new observation interval. An old
+            // still-visible panel cannot re-arm a retired restriction.
+            markingSince=time;
+        }
+        if(s.kind==SignKind::Speed){
+            if(rememberedSpeed.kind==SignKind::Speed && rememberedSpeed.value!=s.value){
+                speedHistory.push_back(rememberedSpeed);
+                if(speedHistory.size()>8)speedHistory.erase(speedHistory.begin());
+            }
+            rememberedSpeed=s;speedSeen=time;
+        }
+        if(s.kind==SignKind::EndSpeed){
+            Sign previous;
+            if(rememberedSpeed.kind==SignKind::Speed && rememberedSpeed.value==s.value && !speedHistory.empty()){
+                previous=speedHistory.back();speedHistory.pop_back();
+            }
+            rememberedSpeed=previous.kind==SignKind::Speed && previous.value>s.value?previous:Sign{};
+            speedSeen=time;clear(SignKind::Speed);
+            if(rememberedSpeed.kind!=SignKind::Speed)speedHistory.clear();
+        }
+        if(s.kind==SignKind::EndPassing)clear(SignKind::NoPassing);
+        if(s.kind==SignKind::EndPriority)clear(SignKind::Priority);
+        if(s.kind==SignKind::EndAll){rememberedSpeed={};speedHistory.clear();clear(SignKind::Speed);clear(SignKind::NoPassing);}
+    }
 public:
-    void reset(){items.clear();progress=0;crossingPassedAt=-1;}
+    void reset(){items.clear();progress=0;crossingPassedAt=junctionPassedAt=railwayPassedAt=-1;speedHistory.clear();rememberedSpeed=rememberedPassing={};speedSeen=-1;markingRestriction=false;lastAdvance=lastMovement=-1;markingSince=lastMarking=passingSuppressedAt=-1;timedMarking=LaneCurve::Unknown;passingSuppressed=false;}
+    // Display policy, not a legal permission decision. Require a supported
+    // adjacent lane across the left divider; road edges never count as dividers.
+    // Missing geometry breaks the consecutive observation interval.
+    void leftMarking(bool known,bool physicalEdge,LaneCurve::Style style,bool anotherLane,int64_t time){
+        bool eligible=known && !physicalEdge && anotherLane &&
+            (style==LaneCurve::Solid || style==LaneCurve::Dashed);
+        bool continuous=lastMarking>=0 && time>=lastMarking && time-lastMarking<=250;
+        lastMarking=time;
+        if(!eligible){timedMarking=LaneCurve::Unknown;markingSince=-1;markingRestriction=false;return;}
+        if(!continuous || timedMarking!=style || markingSince<0){
+            timedMarking=style;markingSince=time;
+        }
+        if(style==LaneCurve::Solid){
+            if(time-markingSince>5000){markingRestriction=true;passingSuppressed=false;}
+        }else if(time-markingSince>10000){
+            markingRestriction=false;
+            if(!passingSuppressed){
+                passingSuppressed=true;passingSuppressedAt=time;clear(SignKind::NoPassing);
+            }
+        }
+    }
+    void passedJunction(int64_t time){junctionPassedAt=time;clear(SignKind::Yield);clear(SignKind::Priority);clear(SignKind::Stop);}
+    void passedRailway(int64_t time){railwayPassedAt=time;clear(SignKind::Railway);}
     void passedCrossing(int64_t time){
         crossingPassedAt=time;
+        passedJunction(time);
         items.erase(std::remove_if(items.begin(),items.end(),[](const auto& i){
             return i.sign.kind==SignKind::Pedestrian || i.sign.kind==SignKind::Crossing;
         }),items.end());
     }
     void observe(const vector<Sign>& observations,int64_t time) {
         for(auto& s:observations){
+            if(s.kind==SignKind::NoPassing && time<=passingSuppressedAt)continue;
             if((s.kind==SignKind::Pedestrian || s.kind==SignKind::Crossing) && time<=crossingPassedAt)continue;
+            if(junction(s.kind) && time<=junctionPassedAt)continue;
+            if(s.kind==SignKind::Railway && time<=railwayPassedAt)continue;
             Item* match=nullptr;float closest=1;
             for(auto& i:items)if(i.sign.kind==s.kind && i.sign.value==s.value && time-i.seen<4500){
                 float distance=length(center(i.sign.box)-center(s.box));
@@ -434,25 +543,32 @@ public:
             if(!match){items.push_back({s,1,time,time,s.box.height,s.box.height,-1,false,false});continue;}
             if(time<=match->seen)continue;
             match->sign=s;match->seen=time;match->hits++;match->maxHeight=std::max(match->maxHeight,s.box.height);
+            match->unseenMovingMs=0;
             match->passedAt=-1;match->gap=false;
-            if(match->hits>=2 && time-match->first>=120)match->active=true;
-            if(match->active) {
-                if(s.kind==SignKind::Speed)
-                    for(auto& i:items)if(&i!=match && i.sign.kind==SignKind::Speed)i.active=false;
-                auto clear=[&](SignKind k){for(auto& i:items)if(i.sign.kind==k)i.active=false;};
-                if(s.kind==SignKind::EndSpeed)clear(SignKind::Speed);
-                if(s.kind==SignKind::EndPassing)clear(SignKind::NoPassing);
-                if(s.kind==SignKind::EndPriority)clear(SignKind::Priority);
-                if(s.kind==SignKind::EndAll){clear(SignKind::Speed);clear(SignKind::NoPassing);}
+            if(!match->retired && match->confirmed<0 && match->hits>=2 && time-match->first>=120){
+                match->active=true;match->confirmed=time;
+                confirmedEvent(s,time,match->first);
             }
+            if(match->active && s.kind==SignKind::Speed && rememberedSpeed.value==s.value)speedSeen=time;
         }
         if(items.size()>32)items.erase(items.begin(),items.begin()+int(items.size()-32));
     }
-    void advance(int64_t time,float measuredProgress,bool corridor) {
+    // bend: -1 unknown, 0 straight with lane support, 1 measured bend.
+    void advance(int64_t time,float measuredProgress,bool corridor,int bend=-1) {
+        int64_t dt=lastAdvance<0?0:time-lastAdvance;
+        if(dt<0 || dt>250)dt=0; // source discontinuity is not elapsed travel
+        lastAdvance=time;
+        if(measuredProgress>.0001f)lastMovement=time;
+        bool moving=lastMovement>=0 && time-lastMovement<=350;
         progress+=std::clamp(measuredProgress,0.f,.1f);
+        bool immediateRailwayPassed=false;
         for(auto& i:items){
             if(!i.active)continue;
             auto& box=i.sign.box;
+            if(i.sign.kind==SignKind::Yield || i.sign.kind==SignKind::Priority){
+                if(moving && time>i.seen)i.unseenMovingMs+=std::min(dt,time-i.seen);
+                if(i.unseenMovingMs>=10000){i.active=false;i.retired=true;continue;}
+            }
             bool side=box.x<.14f || box.br().x>.86f || box.br().y>.62f;
             bool approached=i.maxHeight>.045f || i.maxHeight>i.firstHeight*1.35f;
             if(time-i.seen>1100 && i.passedAt<0 && side && approached)i.passedAt=progress;
@@ -462,23 +578,51 @@ public:
                 // Prefer a regained lane corridor after the intersection. When
                 // no markings are available, use conservative visual passage.
                 // This is an estimate; it is not map-based junction confirmation.
-                if(junction(i.sign.kind) && ((i.gap && corridor && moved>.16f) || moved>.65f))i.active=false;
-                if(i.sign.kind==SignKind::Railway && moved>.35f)i.active=false;
+                if(junction(i.sign.kind) && ((i.gap && corridor && moved>.16f) || moved>.65f)){
+                    i.active=false;i.retired=true;junctionPassedAt=time;
+                }
+                // A distant railway warning is not the crossing location.
+                // Only an approached immediate crossing marker (St Andrew's
+                // cross) plus measured passage can end the railway reminder.
+                // This remains a visual estimate, not mapped track/barrier geometry.
+                if(i.sign.kind==SignKind::Railway && i.sign.label==28 && moved>.35f)
+                    immediateRailwayPassed=true;
             }
+            if(i.sign.kind==SignKind::CurveLeft || i.sign.kind==SignKind::CurveRight){
+                if(time-i.seen>=10000){i.active=false;i.retired=true;continue;}
+                if(bend==1){i.enteredCurve=true;i.straightProgress=0;}
+                else if(bend==0 && i.enteredCurve)i.straightProgress+=std::clamp(measuredProgress,0.f,.1f);
+                else i.straightProgress=0;
+                if(i.enteredCurve && i.straightProgress>.18f){i.active=false;i.retired=true;}
+            }
+            // Passage estimators can miss an unmarked junction, zebra or rail
+            // crossing. These reminders have a finite unseen fallback as well.
+            bool local=i.sign.kind==SignKind::Stop || i.sign.kind==SignKind::Railway ||
+                i.sign.kind==SignKind::Pedestrian || i.sign.kind==SignKind::Crossing;
+            if(local && time-i.seen>=30000){i.active=false;i.retired=true;continue;}
             // End markers are events; keep their badge briefly, then remove it.
-            if((i.sign.kind==SignKind::EndAll || i.sign.kind==SignKind::EndSpeed || i.sign.kind==SignKind::EndPassing || i.sign.kind==SignKind::EndPriority) && time-i.seen>3000)i.active=false;
+            bool end=i.sign.kind==SignKind::EndAll || i.sign.kind==SignKind::EndSpeed || i.sign.kind==SignKind::EndPassing || i.sign.kind==SignKind::EndPriority;
+            int64_t lifetime=i.sign.kind==SignKind::Radar?10000:i.sign.kind==SignKind::EndSpeed?5000:3000;
+            if((end || i.sign.kind==SignKind::Radar) && time-i.confirmed>=lifetime){i.active=false;i.retired=true;}
         }
+        if(immediateRailwayPassed)passedRailway(time);
         items.erase(std::remove_if(items.begin(),items.end(),[&](const auto& i){
             return !i.active && time-i.seen>5000;
         }),items.end());
     }
     vector<Sign> visible(int64_t time)const{
         vector<Sign> out;
-        for(auto& i:items)if(i.active){
+        if(rememberedSpeed.kind==SignKind::Speed)out.push_back(rememberedSpeed);
+        if(rememberedPassing.kind==SignKind::NoPassing && !passingSuppressed)out.push_back(rememberedPassing);
+        for(auto& i:items)if(i.active && i.sign.kind!=SignKind::Speed){
+            if(i.sign.kind==SignKind::NoPassing && passingSuppressed)continue;
             bool dup=false;for(auto& s:out)if(s.kind==i.sign.kind && s.value==i.sign.value)dup=true;
             // Do not present an indefinitely old remembered speed as a fresh observation.
             if(time-i.seen>180000)continue;
             if(!dup)out.push_back(i.sign);
+        }
+        if(markingRestriction && std::none_of(out.begin(),out.end(),[](auto& s){return s.kind==SignKind::NoPassing;})){
+            Sign paint;paint.kind=SignKind::NoPassing;paint.label=-2;out.push_back(paint);
         }
         std::stable_sort(out.begin(),out.end(),[](const auto& a,const auto& b){return int(a.kind)<int(b.kind);});
         if(out.size()>7)out.resize(7);
@@ -512,6 +656,17 @@ public:
             polygon(im,p,white);for(auto& v:p)v=Point(c,c)+(v-Point(c,c))*.88f;polygon(im,p,red);
             double f=size/112.;int base;auto z=cv::getTextSize("STOP",cv::FONT_HERSHEY_DUPLEX,f,1,&base);
             cv::putText(im,"STOP",{(size-z.width)/2,(size+z.height)/2},cv::FONT_HERSHEY_DUPLEX,f,white,std::max(1,size/45),cv::LINE_AA);
+        } else if(k==SignKind::Radar){
+            cv::rectangle(im,{3,3,size-6,size-6},cv::Scalar(22,111,225,255),cv::FILLED);
+            cv::rectangle(im,{t,t,size-2*t,size-2*t},white,cv::FILLED);
+            car(im,size*48/100,size*51/100,size*31/100,size*24/100,black);
+            for(int j=0;j<3;j++)cv::ellipse(im,{size/4,size*52/100},{size*(12+j*8)/100,size*(16+j*8)/100},0,-65,65,black,std::max(1,size/35),cv::LINE_AA);
+        } else if(k==SignKind::CurveLeft || k==SignKind::CurveRight){
+            cv::rectangle(im,{2,2,size-4,size-4},white,cv::FILLED);
+            float direction=k==SignKind::CurveRight?1.f:-1.f;
+            vector<Point> arrow={{-.29f,-.35f},{-.03f,-.35f},{.30f,0},{-.03f,.35f},{-.29f,.35f},{.04f,0}};
+            for(auto& p:arrow)p=Point(c+p.x*size*direction,c+p.y*size);
+            polygon(im,arrow,red);
         } else if(k==SignKind::Pedestrian || k==SignKind::Railway || k==SignKind::Crossing){
             if(k==SignKind::Crossing) {
                 cv::rectangle(im,{3,3,size-6,size-6},cv::Scalar(22,111,225,255),cv::FILLED);
@@ -535,7 +690,7 @@ public:
         } else {
             cv::circle(im,{c,c},r,end?gray:red,cv::FILLED,cv::LINE_AA);
             cv::circle(im,{c,c},r-t,white,cv::FILLED,cv::LINE_AA);
-            if(k==SignKind::Speed){
+            if(k==SignKind::Speed || k==SignKind::EndSpeed){
                 std::string text=std::to_string(s.value);double f=size/(text.size()>2?87.:72.);
                 int base;auto z=cv::getTextSize(text,cv::FONT_HERSHEY_DUPLEX,f,2,&base);
                 cv::putText(im,text,{(size-z.width)/2,(size+z.height)/2},cv::FONT_HERSHEY_DUPLEX,f,black,std::max(2,size/28),cv::LINE_AA);

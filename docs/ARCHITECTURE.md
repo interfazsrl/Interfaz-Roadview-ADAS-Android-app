@@ -2,7 +2,7 @@
 
 `CameraSource` and `ClipSource` feed a preview and a bounded inference pipeline. `Engine` bridges Java and native C++. Object detection uses YOLOX Nano/Tiny through ncnn; the native tracker updates positions between accepted detections. Appearance and motion evidence support experimental direction filtering and lead-vehicle selection.
 
-Lane geometry uses the native lane/curve/curb estimators, temporal identity and fitted paint-candidate weights. Solid/dashed classification, physical-edge identity, panel projection, centering colors and crossing pulses are distinct concerns. Neural Lane Lab exports are research candidates and are not the live Android lane model in version 0.4.5.
+Lane geometry uses the native lane/curve/curb estimators, temporal identity and fitted paint-candidate weights. Solid/dashed classification, physical-edge identity, panel projection, centering colors and crossing pulses are distinct concerns. Neural Lane Lab exports are research candidates and are not the live Android lane model in version 0.4.6.
 
 The traffic-sign branch uses a public European sign detector plus OpenCV CRNN for printed speed values. Detailed proposal tiles alternate with full-scene scans. Vehicle context rejects some speed stickers on vehicles. A separate timeline manages confirmed badges and crossing passage. Model proposals are not rendered as confirmed detections.
 

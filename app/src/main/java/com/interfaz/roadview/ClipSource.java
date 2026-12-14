@@ -22,6 +22,14 @@ final class ClipSource implements Source {
     private long duration,position,startClock=-1,seekUs=-1,lastShownUs=-1,lastUpdate=-1000;
     private int rotation,held=-1;
     private boolean closed,paused,inputDone,finished,showAfterSeek;
+    private boolean scrubResume,holdResume,scrubbing;
+    private int holdDirection;
+    private float rate=1f;
+    private long holdClock,holdPosition;
+    private final Runnable reverse=()->{
+        if(closed || holdDirection>=0)return;
+        seek(Math.max(0,holdPosition-(SystemClock.elapsedRealtime()-holdClock)*6));
+    };
     ClipSource(Context c,Uri uri, Handler loop, Sink sink,long start,boolean paused) {
         this.context=c;this.uri=uri;this.loop=loop;this.sink=sink;
         this.position=start;this.paused=paused;
@@ -56,12 +64,32 @@ final class ClipSource implements Source {
         decoder.configure(format,null,null,0);
         decoder.start();
         showAfterSeek=true;
-        sink.progress(position,duration,paused);
+        publishProgress();
         loop.post(step);
     }
     boolean freeze(){
         if(closed || paused || finished)return false;
         toggle();return true;
+    }
+    void beginScrub(){endHold();scrubResume=!paused && !finished;scrubbing=true;setPaused(true);}
+    void endScrub(long target){scrubbing=false;paused=!scrubResume;scrubResume=false;seek(target);}
+    void seekBy(long delta){seek(position+delta);}
+    private void setPaused(boolean value){
+        paused=value;loop.removeCallbacks(step);startClock=-1;
+        if(!paused || showAfterSeek)loop.post(step);
+        publishProgress();
+    }
+    void beginHold(int direction){
+        if(closed || holdDirection!=0)return;
+        holdResume=!paused;holdDirection=direction;
+        holdPosition=position;holdClock=SystemClock.elapsedRealtime();
+        if(direction<0){setPaused(true);loop.post(reverse);}
+        else {rate=4f;setPaused(false);}
+    }
+    void endHold(){
+        if(holdDirection==0)return;
+        holdDirection=0;rate=1f;loop.removeCallbacks(reverse);
+        setPaused(!holdResume || finished);
     }
     void toggle(){
         if(closed)return;
@@ -69,7 +97,7 @@ final class ClipSource implements Source {
         paused=!paused;
         loop.removeCallbacks(step);
         if(!paused){startClock=-1;loop.post(step);}
-        sink.progress(position,duration,paused);
+        publishProgress();
     }
     void seek(long target) {
         if(closed)return;
@@ -88,7 +116,7 @@ final class ClipSource implements Source {
             startClock=lastShownUs=-1;
             lastUpdate=-1000;
             sink.reset();
-            sink.progress(position,duration,paused);
+            publishProgress();
             loop.post(step);
         } catch(Exception e){failed(e);}
     }
@@ -118,11 +146,11 @@ final class ClipSource implements Source {
             long now=SystemClock.elapsedRealtime();
             boolean eos=(info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
             if(info.size>0 && pts>=seekUs && (lastShownUs<0 || pts-lastShownUs>=29000)) {
-                if(startClock<0)startClock=now-pts/1000;
-                long wait=startClock+pts/1000-now;
+                if(startClock<0)startClock=now-(long)(pts/1000/rate);
+                long wait=startClock+(long)(pts/1000/rate)-now;
                 if(wait>1){loop.postDelayed(step,Math.min(wait,40));return;}
                 if(wait>=-65 || showAfterSeek || eos || pts-lastShownUs>130000) {
-                    if(wait<-130)startClock=now-pts/1000;
+                    if(wait<-130)startClock=now-(long)(pts/1000/rate);
                     try(Image image=decoder.getOutputImage(held)){
                         if(image==null)throw new IllegalStateException("Decoder did not supply YUV");
                         sink.frame(image,rotation,pts/1000);
@@ -130,8 +158,9 @@ final class ClipSource implements Source {
                     position=pts/1000;
                     lastShownUs=pts;
                     showAfterSeek=false;
+                    if(holdDirection<0){loop.removeCallbacks(reverse);loop.postDelayed(reverse,160);}
                     if(now-lastUpdate>=220 || paused){
-                        sink.progress(position,duration,paused);
+                        publishProgress();
                         lastUpdate=now;
                     }
                 }
@@ -139,7 +168,7 @@ final class ClipSource implements Source {
             decoder.releaseOutputBuffer(held,false); held=-1;
             if(eos){
                 finished=paused=true;
-                sink.progress(position,duration,true);
+                publishProgress();
             } else if(!paused || showAfterSeek)loop.post(step);
         } catch(Exception e){failed(e);}
     }
@@ -147,10 +176,16 @@ final class ClipSource implements Source {
         Log.e("RoadView","Video",e);
         close();sink.status("Cannot read this video. Try an H.264 MP4.");
     }
+    private void publishProgress(){
+        // A temporary hold/scrub must not overwrite saved playback state when
+        // a source is closed or the activity goes into the background mid-gesture.
+        sink.progress(position,duration,finished || (holdDirection!=0?!holdResume:scrubbing?!scrubResume:paused));
+    }
     @Override public void close(){
         if(closed)return;
         closed=true;
         loop.removeCallbacks(step);
+        loop.removeCallbacks(reverse);
         if(decoder!=null)decoder.release();
         if(extractor!=null)extractor.release();
     }

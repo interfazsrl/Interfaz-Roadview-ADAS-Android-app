@@ -1,0 +1,161 @@
+{
+  "baseline": {
+    "correct": 56,
+    "missed": 3,
+    "wrong_class": 1,
+    "correctly_ignored": 0,
+    "false_display_class": 1,
+    "targets": 61,
+    "targets_with_any_wrong_scan": 3,
+    "positive_targets": 60,
+    "negative_targets": 1,
+    "first_scan_correct_targets": 50,
+    "first_scan_wrong_targets": 2
+  },
+  "selected": {
+    "correct": 59,
+    "missed": 0,
+    "wrong_class": 1,
+    "correctly_ignored": 0,
+    "false_display_class": 1,
+    "targets": 61,
+    "targets_with_any_wrong_scan": 3,
+    "positive_targets": 60,
+    "negative_targets": 1,
+    "first_scan_correct_targets": 55,
+    "first_scan_wrong_targets": 2
+  },
+  "changes": [
+    {
+      "id": 1008,
+      "label": 161,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 2,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1015,
+      "label": 160,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 2,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1017,
+      "label": 160,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 6,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1018,
+      "label": 160,
+      "before": "missed",
+      "after": "correct",
+      "correct_scans_before": 0,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1022,
+      "label": 160,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 6,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1032,
+      "label": 160,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 2,
+      "correct_scans_after": 6
+    },
+    {
+      "id": 1033,
+      "label": 160,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 4,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1038,
+      "label": 161,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 5,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1040,
+      "label": 160,
+      "before": "missed",
+      "after": "correct",
+      "correct_scans_before": 0,
+      "correct_scans_after": 5
+    },
+    {
+      "id": 1046,
+      "label": 160,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 6,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1047,
+      "label": 160,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 2,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1051,
+      "label": 160,
+      "before": "missed",
+      "after": "correct",
+      "correct_scans_before": 0,
+      "correct_scans_after": 6
+    },
+    {
+      "id": 1052,
+      "label": 160,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 6,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1054,
+      "label": 161,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 6,
+      "correct_scans_after": 8
+    },
+    {
+      "id": 1061,
+      "label": 161,
+      "before": "correct",
+      "after": "correct",
+      "correct_scans_before": 6,
+      "correct_scans_after": 8
+    }
+  ],
+  "model": {
+    "signs.param": {
+      "bytes": 28883,
+      "sha256": "15d01e2eeeb0dd5b918e955dce38b8655e2096cd7efcae605f4902cc8541d57d"
+    },
+    "signs.bin": {
+      "bytes": 41037540,
+      "sha256": "59e9d2a174edef2ffe2e2d5046202fc5ac17c78ee6f0c88d754f20fbc1931489"
+    }
+  },
+  "caveat": "Sixty reviewed positive targets and one negative target; eight isolated scans per full frame. Not exhaustive traffic-sign accuracy or live device performance."
+}

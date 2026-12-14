@@ -4,13 +4,13 @@
 
 RoadView draws tracked vehicles, pedestrians, road boundaries and selected traffic signs over an Android camera or a local video. Lane Lab is its Windows companion for preparing and evaluating lane-training candidates from driving recordings.
 
-**Latest: RoadView 0.4.5 for Android and Lane Lab 1.3 for Windows.** Open **Releases** above to download both packages and their SHA-256 checksums.
+**Latest: RoadView 0.4.6 for Android and Lane Lab 1.3 for Windows.** Open **Releases** above to download both packages and their SHA-256 checksums.
 
 ![RoadView lane ribbons and perspective panels during local video replay](docs/images/lane-replay.png)
 
 ## Android
 
-1. Download `Interfaz-RoadView-0.4.5-arm64.apk` from the latest release.
+1. Download `Interfaz-RoadView-0.4.6-arm64.apk` from the latest release.
 2. Install it on an ARM64 Android 10 or newer device and allow camera access.
 3. Choose **Camera** or **Video**. Open the hamburger menu for detection, lane, calibration and performance settings.
 
@@ -35,13 +35,13 @@ Disabling a displayed object category does not retrain the detector or make its 
 
 The first neural-training run downloads PyTorch and dependencies. Later processing can run offline. An NVIDIA GPU helps; CPU training is supported but slower. Use only recordings you are entitled to process.
 
-Automatic labels come from UFLDv2 and YOLOP, with consistency checks between mirrored and nearby frames. They reduce manual work but are not ground truth. Training exports are saved under `Workspace/neural-exports`. **Android 0.4.5 does not automatically load these neural exports.** They must be evaluated and integrated separately. [Lane Lab guide](docs/LANE-LAB.md).
+Automatic labels come from UFLDv2 and YOLOP, with consistency checks between mirrored and nearby frames. They reduce manual work but are not ground truth. Training exports are saved under `Workspace/neural-exports`. **Android 0.4.6 does not automatically load these neural exports.** They must be evaluated and integrated separately. [Lane Lab guide](docs/LANE-LAB.md).
 
 ## Current limits
 
 This is an experimental visualization and research application, not a certified driving aid. It does not control steering or braking. Detections, road-edge interpretation and sign lifetimes can be wrong or missing. Nighttime direction filtering and end-of-overtaking signs remain difficult. Do not rely on its overlays for driving decisions.
 
-The [62-frame sign review](docs/SIGN-IMAGE-REVIEW.md) records current misses and delayed detections. No new vehicle or sign weights were trained for this publication. Screenshots are examples from replay, not an accuracy or device-performance benchmark.
+Version 0.4.6 adds selectively trained chevron recognition and player controls with a larger seek target, tap/double-tap and hold gestures. Broader training candidates were rejected after regression tests. See [training results and remaining errors](docs/SIGN-TRAINING-RESULTS-0.4.6.md) and [player controls](docs/VIDEO-PLAYER.md). Vehicle weights are unchanged. Screenshots are replay examples, not a physical-device performance benchmark.
 
 ## Development
 

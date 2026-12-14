@@ -1,4 +1,4 @@
-Interfaz RoadView 0.4.5
+Interfaz RoadView 0.4.6
 
 YOLOX (Megvii), Apache License 2.0
 https://github.com/Megvii-BaseDetection/YOLOX
@@ -31,13 +31,26 @@ All candidate paths are clipped to locally supported pavement before drawing.
 European traffic sign detector: dsilbermann/traffic_sign_detection_europe
 https://huggingface.co/dsilbermann/traffic_sign_detection_europe
 AGPL-3.0, supplied as a research model. See AGPL-3.0.txt.
-The original checkpoint is converted to ncnn at 320 pixels, with NMS and
+The checkpoint has selectively fine-tuned chevron classification output rows
+(160 and 161). All other original parameters remain unchanged. It retains the
+original 171-class network, converted to ncnn at 320 pixels, with NMS and
 FP16 weight storage. Color and round neutral-face proposals are classified in four detailed tiles,
 alternating with full-scene scans. Runtime postprocessing and sign presentation are RoadView code.
 Original checkpoint SHA-256:
 990eb25834ede9b146d71d88f02ebc79d5087b874811ad117d24db2478bb1e04
 Conversion: Ultralytics 8.4.234, pnnx and ncnnoptimize.
 https://github.com/ultralytics/ultralytics/tree/v8.4.234
+Training and selective export scripts are in qa/ in the public RoadView source.
+See docs/SIGN-TRAINING.md and docs/SIGN-TRAINING-RESULTS-0.4.6.md.
+Training uses reviewed sign references and road patches; private images are
+not distributed. Broader candidates and the additional rejection/radar/speed
+channels were not promoted. This update does not retrain the YOLOX models.
+Selected local checkpoint SHA-256:
+a5fbbe2f6bcd461ea381bdc541db9531572fab202d2ccbfc1a2a6aff9836f5d8
+Bundled signs.bin SHA-256:
+59e9d2a174edef2ffe2e2d5046202fc5ac17c78ee6f0c88d754f20fbc1931489
+Bundled signs.param SHA-256:
+15d01e2eeeb0dd5b918e955dce38b8655e2096cd7efcae605f4902cc8541d57d
 
 Numeric confirmation: OpenCV Zoo CRNN EN 2021sep, Apache-2.0.
 https://github.com/opencv/opencv_zoo/tree/main/models/text_recognition_crnn
@@ -49,7 +62,8 @@ These visual detections are experimental. The model does not provide verified
 road rules or a certified driver-assistance function. No remote model or SDK is
 called by the application.
 
-RoadView 0.4.5 additionally separates stacked sign proposals and requires an
+RoadView separates stacked sign proposals and requires an
 independently read printed number before accepting an end-of-speed-limit event.
-Proposal shapes are never rendered as confirmed detections. No new vehicle or
-traffic-sign training weights were fitted in this update.
+Proposal shapes are never rendered as confirmed detections. RoadView 0.4.6
+also verifies chevron direction from the detected crop and ignores triangular
+bend warnings. These geometric checks do not create neural detections.
