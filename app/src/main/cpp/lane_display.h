@@ -51,27 +51,14 @@ class LaneDisplay {
 public:
     static void coupleTips(LaneCurve& left,LaneCurve& right,int h,float horizon){
         float top=std::max({left.top,right.top,horizon*h+2});
-        float near=std::min(left.bottom,right.bottom),span=near-top;
-        if(span<h*.12f)return;
-        float anchor=top+.45f*span,base=top+.75f*span;
-        float width=right.at(base)-left.at(base);
-        if(width<12 || base<=horizon*h+4)return;
-        auto originalLeft=left,originalRight=right;
-        left.top=right.top=top;
-        for(int side=0;side<2;side++){
-            auto& line=side?right:left;
-            vector<Point> knots;
-            for(auto p:line.knots)if(p.y>anchor)knots.push_back(p);
-            for(int j=8;j>=0;j--){
-                float y=top+(anchor-top)*j/8.f;
-                float a=originalLeft.at(y),b=originalRight.at(y),mid=(a+b)*.5f;
-                float projected=width*(y-horizon*h)/(base-horizon*h);
-                float weight=.85f*(anchor-y)/(anchor-top);
-                float gap=(b-a)*(1-weight)+projected*weight;
-                if(gap<2)return;
-                knots.push_back({mid+(side?.5f:-.5f)*gap,y});
-            }
-            line.knots=std::move(knots);
+        if(std::min(left.bottom,right.bottom)-top<h*.06f)return;
+        // Share the supported depth, not an assumed straight-road width.
+        // A calibrated horizon is not the vanishing point of every curve or
+        // slope. Forcing that width moved genuine paint contacts sideways.
+        for(auto* line:{&left,&right}){
+            float x=line->at(top);
+            while(!line->knots.empty() && line->knots.back().y<=top)line->knots.pop_back();
+            line->knots.emplace_back(x,top);line->top=top;
         }
     }
     static void draw(cv::Mat& out,const LaneCurve& p,const vector<Track>& tracks,

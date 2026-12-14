@@ -1,0 +1,226 @@
+{
+  "version": "0.4.6",
+  "version_code": 10,
+  "apk_sha256": "f31cb3494679c26c2b56eabb972227219969e73f1010947a0ad9369d562dc8ed",
+  "signature_sha256": "c65179a39f12fc7fe8364d6b4edf4de23d8df403cb4ff2f54a68e047347dc7c0",
+  "android_player": [
+    {
+      "name": "pothole layer enabled on upgrade",
+      "passed": true,
+      "position_ms": 1500,
+      "displayed_ms": 1500,
+      "paused": true
+    },
+    {
+      "name": "potholes menu switch can be disabled",
+      "passed": true,
+      "position_ms": 1500,
+      "displayed_ms": 1500,
+      "paused": true
+    },
+    {
+      "name": "pothole model finishes cold loading",
+      "passed": true,
+      "position_ms": 5300,
+      "displayed_ms": 5300,
+      "paused": true
+    },
+    {
+      "name": "select playback rate 1.0",
+      "passed": true,
+      "position_ms": 5300,
+      "displayed_ms": 5300,
+      "paused": true
+    },
+    {
+      "name": "thumb follows finger before release to 0.02",
+      "passed": true,
+      "position_ms": 5300,
+      "displayed_ms": 5300,
+      "paused": true
+    },
+    {
+      "name": "pothole fixture seek",
+      "passed": true,
+      "position_ms": 1833,
+      "displayed_ms": 1833,
+      "paused": true
+    },
+    {
+      "name": "video advances with pothole inference active",
+      "passed": true,
+      "position_ms": 91966,
+      "displayed_ms": 91966,
+      "paused": true
+    },
+    {
+      "name": "native pothole branch ready",
+      "passed": true,
+      "position_ms": 91966,
+      "displayed_ms": 91966,
+      "paused": true
+    },
+    {
+      "name": "model-driven pothole icons rendered during playback",
+      "passed": true,
+      "position_ms": 91966,
+      "displayed_ms": 91966,
+      "paused": true
+    }
+  ],
+  "android_playback": {
+    "source": "47:28-49:00",
+    "fixture_seconds": 92,
+    "rate": 1,
+    "visible_warning_frames": 4,
+    "interpretation": "Repeated rendered frames, not distinct holes or recall",
+    "hardware": "Android 33 x86_64 emulator, 2 virtual cores, 3 GB RAM, host GTX 1060",
+    "physical_device_test": false,
+    "fixture_format": "1280x720, 30 fps MPEG-4 transcode of the source interval"
+  },
+  "native_tests": [
+    "curved far contacts; preserved near geometry",
+    "solid/dashed transition; sign policy; hidden occluders",
+    "perspective; centering; red crossing",
+    "potholes-only rendering; delayed motion; stale expiry; delayed association"
+  ],
+  "lane_replay": {
+    "frames": 2880,
+    "windows": [
+      "05:00-05:10",
+      "28:10-28:20",
+      "42:35-42:55",
+      "20:02-20:10"
+    ],
+    "still_comparisons": 18,
+    "remaining": "Contour dropouts and incorrect candidates remain."
+  },
+  "model": {
+    "checkpoint_sha256": "ddfe6be1967fe9b002a3b3a92a9c0e3089e052002490e610164f84bf19d442d1",
+    "input": [
+      288,
+      960
+    ],
+    "classes": {
+      "0": "longitudinal_crack",
+      "1": "transverse_crack",
+      "2": "degraded_surface",
+      "3": "pothole"
+    },
+    "artifacts": {
+      "road-damage.param": {
+        "bytes": 16615,
+        "sha256": "da2b307b649248768c856e7d16e5de52546e9243b8131fc8d072b17936f7c6c9"
+      },
+      "road-damage.bin": {
+        "bytes": 12094008,
+        "sha256": "16442be32db54b1e241fc2c2bcbbd99c77cb8c711c7e5a356b115d2badf00725"
+      }
+    }
+  },
+  "training": {
+    "epochs_run": [
+      23,
+      17,
+      9
+    ],
+    "selected": "validation-selected checkpoint, not the last epoch",
+    "private_frames": {
+      "train": 25,
+      "valid": 9,
+      "test": 13
+    },
+    "public_images": {
+      "train": 466,
+      "valid": 133,
+      "test": 66
+    },
+    "near_duplicate_audit": false
+  },
+  "public_test": {
+    "images": 66,
+    "tp": 68,
+    "fp": 9,
+    "fn": 109,
+    "threshold": 0.35,
+    "iou": 0.5,
+    "input": 640
+  },
+  "road_validation": {
+    "split": "valid",
+    "frames": 9,
+    "tp": 1,
+    "fp": 0,
+    "fn": 4,
+    "confidence": 0.35,
+    "iou": 0.5
+  },
+  "road_test": {
+    "split": "test",
+    "frames": 13,
+    "tp": 0,
+    "fp": 0,
+    "fn": 1,
+    "confidence": 0.35,
+    "iou": 0.5
+  },
+  "annotation_audit": "Four approximate reference frames were corrected using full-resolution coordinates. Validation predictions had already been seen; test predictions had not. Development validation is not blinded.",
+  "native_replay": {
+    "frames": 2760,
+    "seconds": 92.0,
+    "inference_frames": 690,
+    "raw_pothole_boxes": 51,
+    "displayed_frames": 92,
+    "inference_ms_median": 104.237,
+    "inference_ms_p95": 240.50669999999957
+  },
+  "interpretation": "Repeated detections and frames are not distinct holes. Serialized replay is not live-device throughput. Recall is low; dark-patch confusion remains.",
+  "windows_lab": "Unchanged version 1.3, same existing asset.",
+  "display_threshold_validation": {
+    "images": 133,
+    "input": 640,
+    "iou": 0.5,
+    "thresholds": [
+      {
+        "threshold": 0.35,
+        "tp": 135,
+        "fp": 19,
+        "fn": 236,
+        "precision": 0.8766233766233766,
+        "recall": 0.3638814016172507
+      },
+      {
+        "threshold": 0.5,
+        "tp": 92,
+        "fp": 7,
+        "fn": 279,
+        "precision": 0.9292929292929293,
+        "recall": 0.24797843665768193
+      },
+      {
+        "threshold": 0.55,
+        "tp": 83,
+        "fp": 5,
+        "fn": 288,
+        "precision": 0.9431818181818182,
+        "recall": 0.22371967654986524
+      },
+      {
+        "threshold": 0.6,
+        "tp": 71,
+        "fp": 3,
+        "fn": 300,
+        "precision": 0.9594594594594594,
+        "recall": 0.19137466307277629
+      },
+      {
+        "threshold": 0.68,
+        "tp": 45,
+        "fp": 2,
+        "fn": 326,
+        "precision": 0.9574468085106383,
+        "recall": 0.12129380053908356
+      }
+    ]
+  }
+}

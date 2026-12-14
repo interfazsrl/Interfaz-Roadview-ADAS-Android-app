@@ -67,3 +67,25 @@ independently read printed number before accepting an end-of-speed-limit event.
 Proposal shapes are never rendered as confirmed detections. RoadView 0.4.6
 also verifies chevron direction from the detected crop and ignores triangular
 bend warnings. These geometric checks do not create neural detections.
+
+RoadView pothole model: adapted YOLOv8n RDD2022, AGPL-3.0
+https://huggingface.co/dronefreak/rdd2022-yolov8n
+Pinned source revision 8f55222cb7a3e4a9945f6f7543d0583032c60a43.
+Adaptation dataset: Gurgen Hovsepyan pothole-detection v2, CC BY 4.0.
+https://huggingface.co/datasets/manot/pothole-segmentation2
+Pinned dataset revision e1f14d0eb790c1a5d6d2c9e7accee79e17509bd1.
+https://creativecommons.org/licenses/by/4.0/
+Public COCO boxes are converted to road-damage class 3. Private road frames
+are visually reviewed and separated into nonoverlapping temporal blocks.
+Data and private annotations are not included in the APK. Candidate validation
+and the final shipped model hashes are recorded in the road-damage report.
+
+Base safetensors SHA-256 e256a706e193e0f4fa1cf01f92326bb0fcfb0ff1819a6d1de8f12e721dfd3a3b
+Adaptation: 23 + 17 + 9 epochs, public pothole references and reviewed private
+road frames. Training modifies the original weights. Android input is a
+960 x 288 road crop. Only class 3 produces warning icons; crack and broken-
+asphalt classes are retained as counterexamples.
+Selected checkpoint SHA-256 ddfe6be1967fe9b002a3b3a92a9c0e3089e052002490e610164f84bf19d442d1
+road-damage.param SHA-256 da2b307b649248768c856e7d16e5de52546e9243b8131fc8d072b17936f7c6c9
+road-damage.bin SHA-256 16442be32db54b1e241fc2c2bcbbd99c77cb8c711c7e5a356b115d2badf00725
+See docs/POTHOLE-TRAINING.md and docs/LANES-POTHOLES-20261214.md.

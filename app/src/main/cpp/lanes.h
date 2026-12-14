@@ -2,6 +2,7 @@
 #include "curb.h"
 #include "lane_display.h"
 #include "lane_departure.h"
+#include "lane_contact.h"
 #define RV_MULTILANE 1
 
 namespace rv {
@@ -67,22 +68,43 @@ class Lanes {
         cv::calcOpticalFlowPyrLK(aFrame,bFrame,points,moved,ok,err,{15,15},2);
         cv::calcOpticalFlowPyrLK(bFrame,aFrame,moved,back,ok2,err2,{15,15},2);
         for(int k=0;k<2;k++){
-            vector<float> dx,dy;
+            vector<float> dx,dy,rows;
             for(size_t i=0;i<points.size();i++)if(owner[i]==k && ok[i] && ok2[i] && err[i]<24 &&
                 length(points[i]-back[i])<.75f && length(points[i]-moved[i])<13 &&
                 samePatch(aFrame,bFrame,points[i],moved[i])){
                 dx.push_back((moved[i].x-points[i].x)/sx);dy.push_back((moved[i].y-points[i].y)/sy);
+                rows.push_back(points[i].y/sy);
             }
             if(dx.size()<4 || dx.size()<totals[k]*.45f)continue;
             auto mx=dx,my=dy;float x=median(mx),y=median(my);
-            int consistent=0;for(size_t i=0;i<dx.size();i++)consistent+=std::abs(dx[i]-x)<4 && std::abs(dy[i]-y)<4;
+            auto sortedRows=rows;float center=median(sortedRows);
+            float low=*std::min_element(rows.begin(),rows.end()),high=*std::max_element(rows.begin(),rows.end());
+            float xSlope=0,ySlope=0;
+            // Road motion changes with depth. A single near-field translation
+            // displaced far tips during dash gaps, especially while turning.
+            // Fit only the motion observed in this frame, with robust pairwise
+            // slopes and no extrapolation beyond the tracked feature depths.
+            if(rows.size()>=6 && high-low>.14f*gray.rows){
+                vector<float> xs,ys;
+                for(size_t a=0;a<rows.size();a++)for(size_t b=a+1;b<rows.size();b++){
+                    float distance=rows[b]-rows[a];if(std::abs(distance)<.07f*gray.rows)continue;
+                    xs.push_back((dx[b]-dx[a])/distance);ys.push_back((dy[b]-dy[a])/distance);
+                }
+                if(xs.size()>=6){xSlope=std::clamp(median(xs),-.15f,.15f);ySlope=std::clamp(median(ys),-.15f,.15f);}
+                for(size_t i=0;i<rows.size();i++){mx[i]=dx[i]-xSlope*(rows[i]-center);my[i]=dy[i]-ySlope*(rows[i]-center);}
+                x=median(mx);y=median(my);
+            }
+            auto moveX=[&](float row){return x+xSlope*(std::clamp(row,low,high)-center);};
+            auto moveY=[&](float row){return y+ySlope*(std::clamp(row,low,high)-center);};
+            int consistent=0;for(size_t i=0;i<dx.size();i++)consistent+=std::abs(dx[i]-moveX(rows[i]))<4 && std::abs(dy[i]-moveY(rows[i]))<4;
             if(consistent<int(dx.size()*.65f))continue;
             auto& p=side[k].line;
-            for(auto& q:p.knots){q.x+=x;q.y+=y;}
-            for(auto& q:p.strokes){q.first+=y;q.second+=y;}
-            p.top=std::clamp(p.top+y,0.f,float(gray.rows-2));
-            p.bottom=std::clamp(p.bottom+y,p.top+1,float(gray.rows-1));
-            p.offset+=(k?1:-1)*x/gray.cols-p.slope*y/gray.rows;
+            float baseX=moveX(p.bottom),baseY=moveY(p.bottom);
+            for(auto& q:p.knots){q.x+=moveX(q.y);q.y+=moveY(q.y);}
+            for(auto& q:p.strokes){q.first+=moveY(q.first);q.second+=moveY(q.second);}
+            p.top=std::clamp(p.top+moveY(p.top),0.f,float(gray.rows-2));
+            p.bottom=std::clamp(p.bottom+baseY,p.top+1,float(gray.rows-1));
+            p.offset+=(k?1:-1)*baseX/gray.cols-p.slope*baseY/gray.rows;
             advanced[k]=true;
         }
     }
@@ -801,7 +823,7 @@ public:
                 bool measuredMotion=close && mismatch<.018f*w && variation<.009f*w;
                 if(close && (advanced[k] || measuredMotion)){
                     auto extend=p.knots;
-                    if(p.top>old.line.top+2 && time-tipSeen[k]<=1800){
+                    if(p.top>old.line.top+2 && time-tipSeen[k]<=900 && p.top-old.line.top<h*.10f){
                         float shift=p.at(p.top)-old.line.at(p.top);
                         for(auto q:old.line.knots)if(q.y<p.top){q.x+=shift;extend.push_back(q);}
                         p.top=old.line.top;
@@ -814,6 +836,7 @@ public:
                     std::sort(extend.begin(),extend.end(),[](Point a,Point b){return a.y>b.y;});
                     p.knots=std::move(extend);
                 }else tipSeen[k]=baseSeen[k]=time;
+                LaneContact::refine(p,gray,tracks,horizon);
                 old={p,time,close?std::min(6,old.hits+1):obs.hits};
             }
         }

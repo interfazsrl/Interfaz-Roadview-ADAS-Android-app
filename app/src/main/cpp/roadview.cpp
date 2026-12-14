@@ -1,5 +1,6 @@
 #include "lanes.h"
 #include "signs.h"
+#include "road_damage.h"
 #include <android/native_window_jni.h>
 #include <android/log.h>
 #include <jni.h>
@@ -97,6 +98,7 @@ class Executor {
 public:
     static Executor& instance(){ static Executor queue;return queue; }
     static Executor& auxiliary(){static Executor queue;return queue;}
+    static Executor& surface(){static Executor queue;return queue;}
     std::future<void> run(std::packaged_task<void()> task) {
         auto done=task.get_future();
         {std::lock_guard<std::mutex> lock(mutex);tasks.push_back(std::move(task));}
@@ -171,6 +173,47 @@ public:
     int status()const{return state.load();}
 };
 
+class RoadDamageWorker {
+public:
+    struct Job {cv::Mat rgba,gray;vector<Detection> vehicles;int epoch;int64_t time;float horizon;};
+    struct Result {vector<RoadDamage> objects;cv::Mat gray;int epoch;int64_t time;};
+private:
+    std::mutex guard;std::condition_variable signal;
+    std::unique_ptr<Job> queued;std::unique_ptr<Result> completed;
+    bool quit=false,busy=false;int64_t last=-10000;std::atomic<int> state{0};std::future<void> done;
+    void work(const std::string& path,bool gpu){
+        // Road hazards are brief; do not starve this worker behind both other networks.
+        setpriority(PRIO_PROCESS,0,4);
+        try{
+            gpu=gpu && gpuAvailable();std::unique_ptr<RoadDamageModel> model;
+            try{model=std::make_unique<RoadDamageModel>(path,gpu);}
+            catch(...){gpu=false;model=std::make_unique<RoadDamageModel>(path,false);}
+            state=1;
+            while(true){
+                std::unique_ptr<Job> job;
+                {std::unique_lock<std::mutex> lock(guard);signal.wait(lock,[&]{return queued || quit;});if(quit)return;job=std::move(queued);}
+                vector<RoadDamage> detections;
+                try{detections=model->detect(job->rgba,job->vehicles,job->gray.size(),job->horizon);}
+                catch(...){if(!gpu)throw;gpu=false;model=std::make_unique<RoadDamageModel>(path,false);detections=model->detect(job->rgba,job->vehicles,job->gray.size(),job->horizon);}
+                auto result=std::make_unique<Result>(Result{std::move(detections),job->gray,job->epoch,job->time});
+                std::lock_guard<std::mutex> lock(guard);completed=std::move(result);busy=false;
+            }
+        }catch(const std::exception& e){error(e.what());state=-1;}
+        catch(...){error("Road surface inference unavailable");state=-1;}
+    }
+public:
+    RoadDamageWorker(std::string path,bool gpu){done=Executor::surface().run(std::packaged_task<void()>([this,path=std::move(path),gpu]{work(path,gpu);}));}
+    ~RoadDamageWorker(){ {std::lock_guard<std::mutex> lock(guard);quit=true;queued.reset();}signal.notify_one();if(done.valid())done.wait();}
+    void submit(const cv::Mat& rgba,const cv::Mat& gray,const vector<Track>& tracks,int epoch,int64_t time,float horizon){
+        std::lock_guard<std::mutex> lock(guard);
+        if(quit || busy || completed || state.load()<0 || (time>=last && time-last<120))return;
+        vector<Detection> vehicles;for(auto& t:tracks)if(t.visible)vehicles.push_back({t.box,t.score,t.label});
+        queued=std::make_unique<Job>(Job{rgba,gray.clone(),std::move(vehicles),epoch,time,horizon});busy=true;last=time;signal.notify_one();
+    }
+    std::unique_ptr<Result> take(){std::lock_guard<std::mutex> lock(guard);return std::move(completed);}
+    int status()const{return state.load();}
+};
+
 class Engine {
     Tracker tracker;
     Lanes lanes;
@@ -178,6 +221,8 @@ class Engine {
     RoadProgress roadProgress;
     CrossingPass crossing;
     std::unique_ptr<SignWorker> signs;
+    std::unique_ptr<RoadDamageWorker> damageWorker;
+    RoadDamageDisplay damageDisplay;
     std::string modelPath;
     bool wantSignGpu;
     std::mutex guard;
@@ -251,7 +296,7 @@ public:
     }
     cv::Mat lastClean;
     int64_t lastPts=0;
-    void reset() { lastClean.release();++epoch;tracker.reset();lanes.reset();signTimeline.reset();roadProgress.reset();crossing.reset();age=0; }
+    void reset() { lastClean.release();++epoch;tracker.reset();lanes.reset();signTimeline.reset();roadProgress.reset();crossing.reset();damageDisplay.reset();age=0; }
     void configureSigns(int mask,const int* seconds,int count){signTimeline.configure(mask,seconds,count);}
     void process(cv::Mat& rgba,const cv::Mat& gray,int64_t time,ANativeWindow* window,float* stats,int flags,float referenceX,float horizon) {
         std::unique_ptr<Result> ready;
@@ -262,7 +307,7 @@ public:
         if(ready && ready->epoch!=epoch)ready.reset();
         const auto flowStart=Clock::now();
         bool cut=tracker.advance(gray,time,ready?&ready->batch:nullptr);
-        if(cut){++epoch;signTimeline.reset();roadProgress.reset();crossing.reset();}
+        if(cut){++epoch;signTimeline.reset();roadProgress.reset();crossing.reset();damageDisplay.reset();}
         if(ready) {lastMs=ready->ms;age=float(time-ready->batch.time);++count;}
         stats[5]=std::chrono::duration<float,std::milli>(Clock::now()-flowStart).count();
         {
@@ -285,6 +330,18 @@ public:
             stats[7]=float(signs->status());
         }
         if(!showSigns){signTimeline.reset();roadProgress.reset();crossing.reset();}
+        bool showDamage=flags&262144;
+        if(showDamage && !damageWorker && backend.load()>0)damageWorker=std::make_unique<RoadDamageWorker>(modelPath,wantSignGpu);
+        if(showDamage)damageDisplay.advance(gray,time);else damageDisplay.reset();
+        if(damageWorker){
+            auto found=damageWorker->take();
+#ifdef ROADVIEW_EMULATOR_GPU
+            if(found && !found->objects.empty())__android_log_print(ANDROID_LOG_INFO,"RoadViewDamage","source=%lld current=%lld count=%zu epoch=%d/%d",(long long)found->time,(long long)time,found->objects.size(),found->epoch,epoch);
+#endif
+            if(showDamage && found && found->epoch==epoch)damageDisplay.observe(found->objects,found->gray,gray,found->time,time);
+            if(showDamage)damageWorker->submit(rgba,gray,tracker.tracks(),epoch,time,horizon);
+            stats[8]=float(damageWorker->status());
+        }
         stats[0]=float(backend.load());
         stats[1]=lastMs;
         stats[2]=float(count);
@@ -304,6 +361,7 @@ public:
                 if(cut || !(flags&(32|2048)))lanes.reset();
                 if(flags&(32|2048))lanes.draw(view,gray,tracker.tracks(),time,flags&32,flags&4096,flags&65536,referenceX,horizon,flags);
                 paint(view,gray.size(),tracker.tracks(),flags,lanes.target());
+                if(showDamage)stats[9]=float(damageDisplay.draw(view,gray.size(),flags,tracker.tracks()));
                 if(showSigns){
                     float progress=roadProgress.advance(gray,tracker.tracks(),time,horizon);
                     if(crossing.update(gray,rgba,time))signTimeline.passedCrossing(time);
@@ -347,7 +405,7 @@ Java_com_interfaz_roadview_Engine_draw(JNIEnv* env,jclass,jlong ptr,jobject surf
         jobject y,jobject u,jobject v,jint sy,jint su,jint sv,jint pu,jint pv,
         jint left,jint top,jint w,jint h,jint rotate,jlong time,jfloatArray dst,jint flags,jfloat referenceX,jfloat horizon) {
     if(!ptr || !surface || w<16 || h<16 || w>8192 || h>8192 ||
-            (left|top|w|h)&1 || left<0 || top<0 || env->GetArrayLength(dst)<8)return -1;
+            (left|top|w|h)&1 || left<0 || top<0 || env->GetArrayLength(dst)<10)return -1;
     std::unique_ptr<ANativeWindow,decltype(&ANativeWindow_release)> win(
         ANativeWindow_fromSurface(env,surface),ANativeWindow_release);
     if(!win)return 0;
@@ -379,9 +437,9 @@ Java_com_interfaz_roadview_Engine_draw(JNIEnv* env,jclass,jlong ptr,jobject surf
             cv::rotate(gray,gray,dir);
             cv::rotate(rgba,rgba,dir);
         }
-        float metrics[8]{};
+        float metrics[10]{};
         reinterpret_cast<Engine*>(ptr)->process(rgba,gray,time,win.get(),metrics,flags,referenceX,horizon);
-        env->SetFloatArrayRegion(dst,0,8,metrics);
+        env->SetFloatArrayRegion(dst,0,10,metrics);
         return int(metrics[6]);
     } catch(const std::exception& e){error(e.what());return -2;}
       catch(...){error("Frame conversion failed");return -2;}

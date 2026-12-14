@@ -49,6 +49,11 @@ public final class PlayerInstrumentation extends Instrumentation {
         if(!done.await(5,TimeUnit.SECONDS))throw new AssertionError("Frame worker is blocked");
         return pts[0];
     }
+    private long potholeFrames()throws Exception{
+        long[] count={0};CountDownLatch done=new CountDownLatch(1);
+        ((Handler)field("worker")).post(()->{try{count[0]=((Engine)field("engine")).potholeWarningFrames;}catch(Exception ignored){}finally{done.countDown();}});
+        if(!done.await(5,TimeUnit.SECONDS))throw new AssertionError("Frame worker is blocked");return count[0];
+    }
     private boolean reaches(long target,long tolerance)throws Exception{
         long until=SystemClock.elapsedRealtime()+12000;
         do{long pts=displayed();if(Math.abs(pts-target)<=tolerance)return true;waitMs(100);}while(SystemClock.elapsedRealtime()<until);
@@ -140,7 +145,38 @@ public final class PlayerInstrumentation extends Instrumentation {
             long until=SystemClock.elapsedRealtime()+20000;
             while(position()<1000 && SystemClock.elapsedRealtime()<until)waitMs(200);
             show();if(!paused())button("Play or pause video");
-            if(arguments!=null && "signsettings".equals(arguments.getString("mode"))){
+            if(arguments!=null && "potholes".equals(arguments.getString("mode"))){
+                check("pothole layer enabled on upgrade",(((int)field("layers"))&262144)!=0);
+                LayerPanel[] panel={null};boolean[] option={false};int[] changed={0};
+                runOnMainSync(()->{
+                    panel[0]=new LayerPanel(activity,262144,v->changed[0]=v);panel[0].show();
+                    android.widget.Switch item=(android.widget.Switch)find(panel[0].getWindow().getDecorView(),"Potholes");
+                    option[0]=item!=null && item.isChecked();item.performClick();panel[0].dismiss();
+                });
+                check("potholes menu switch can be disabled",option[0] && (changed[0]&262144)==0);
+                show();if(paused())button("Play or pause video");
+                long loadingUntil=SystemClock.elapsedRealtime()+30000;
+                do{waitMs(250);displayed();}while(((Engine)field("engine")).stats[8]==0 && SystemClock.elapsedRealtime()<loadingUntil);
+                show();if(!paused())button("Play or pause video");
+                check("pothole model finishes cold loading",((Engine)field("engine")).stats[8]==1);
+                selectRate(1f);long chosen=dragThumb(.02f);check("pothole fixture seek",reaches(chosen,200));
+                show();button("Play or pause video");long first=displayed();long warningFramesBefore=potholeFrames();
+                if(shown("Video position")){tap(640,350);waitMs(450);}
+                long untilEnd=SystemClock.elapsedRealtime()+Math.min(110000,(long)field("duration")+6000),previousWarnings=warningFramesBefore;int screenshots=0;
+                while(SystemClock.elapsedRealtime()<untilEnd){
+                    waitMs(100);long warningFrames=potholeFrames();
+                    if(warningFrames>previousWarnings && screenshots<3){
+                        Bitmap shot=getUiAutomation().takeScreenshot();
+                        try(FileOutputStream s=new FileOutputStream(new File(getTargetContext().getFilesDir(),String.format(java.util.Locale.US,"potholes-confirmed-%02d.png",screenshots++)))){shot.compress(Bitmap.CompressFormat.PNG,95,s);}shot.recycle();
+                    }
+                    previousWarnings=warningFrames;
+                }
+                check("video advances with pothole inference active",displayed()>first+5000);
+                check("native pothole branch ready",((Engine)field("engine")).stats[8]==1);
+                check("model-driven pothole icons rendered during playback",potholeFrames()>warningFramesBefore);
+                android.util.Log.i("RoadViewPlayerTest","Pothole warning frames="+(potholeFrames()-warningFramesBefore));
+                result.putString("result","Pothole controls and real playback captured");
+            }else if(arguments!=null && "signsettings".equals(arguments.getString("mode"))){
                 signSettings();result.putString("result","Individual sign controls checked");
             }else if(arguments!=null && "true".equals(arguments.getString("speed"))){
                 check("speed arrows are visible",shown("Increase playback speed") && shown("Decrease playback speed"));

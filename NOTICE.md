@@ -9,3 +9,5 @@ Lane Lab includes UFLDv2 and YOLOP teacher licenses, plus GCC, MinGW and runtime
 The sign detector checkpoint is available from its original model page, with the original hash recorded in `SOURCES.txt`. Converted ncnn files are in the Android assets. Other model weights are identified there as well.
 
 The Interfaz logo is an existing brand asset, reproduced without altering its design. Screenshot road scenes are supplied evaluation excerpts; full recordings and private annotations are not included. Brand assets and screenshots are not a grant of rights to third-party footage or trademarks.
+
+The adapted pothole weights derive from dronefreak/rdd2022-yolov8n (AGPL-3.0). Public adaptation images and annotations are Gurgen Hovsepyan pothole-detection v2 (CC BY 4.0); conversion, attribution and exact revisions are recorded in the bundled model notices. The model was further adapted on private reviewed road frames.

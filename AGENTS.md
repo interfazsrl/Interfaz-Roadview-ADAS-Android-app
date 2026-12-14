@@ -15,6 +15,7 @@ This repository contains an independent Android computer-vision application and 
 - The camera preview, object inference, tracking, lane processing and sign branch have separate timing. Preserve latest-frame backpressure and source-epoch checks; never let stale queued frames accumulate.
 - Do not conceal detector instability with delayed low-pass box animation. Measure current-frame alignment, track continuity and latency separately.
 - Preserve road-edge identity separately from solid/dashed paint style. Panel perspective must depend on image depth and the calibrated horizon, not detected path length.
+- Pothole warnings must come from model outputs and current-frame tracking. Never insert reference labels or treat all cracks/dark patches as holes. Preserve temporal holdouts and state the small-data validation limits.
 - Keep the `AI/s` label. It counts accepted new object detector results, not every rendered/tracked frame or every independent sign scan.
 - Automatic teacher labels are fallible. Validation against them measures teacher agreement, not human-annotated accuracy. Keep train/test splits and disclose duplicated frames.
 - Do not claim a lane-training export is integrated into Android until the loading and inference path actually uses it.

@@ -1,0 +1,7 @@
+# Install the appropriate PyTorch wheel separately for your CPU/CUDA setup.
+torch==2.7.1
+ultralytics==8.4.234
+safetensors==0.8.0
+requests>=2.32,<3
+opencv-python>=4.10,<6
+pnnx

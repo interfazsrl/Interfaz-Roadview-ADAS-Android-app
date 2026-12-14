@@ -24,15 +24,16 @@ final class Engine implements AutoCloseable {
     private static native int[] capture(long handle);
     int[] snapshot(){return capture(handle);}
     private long handle;
-    final float[] stats=new float[8];
+    final float[] stats=new float[10];
+    long potholeWarningFrames;
     private int previousRotation=-1;
 
     Engine(Context context,int profile,boolean gpu) throws IOException {
         preferences=context.getSharedPreferences("settings",0);
-        File dir=new File(context.getFilesDir(),"models-046-5021c54d");
+        File dir=new File(context.getFilesDir(),"models-046-5021c54d-16442be3");
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Cannot prepare model directory");
         String stem=profile==1 ? "yolox-nano":"yolox-tiny";
-        for(String name:new String[]{stem+".param",stem+".bin","signs.param","signs.bin","speed-digits.onnx"}) {
+        for(String name:new String[]{stem+".param",stem+".bin","signs.param","signs.bin","speed-digits.onnx","road-damage.param","road-damage.bin"}) {
             File file=new File(dir,name);
             try(android.content.res.AssetFileDescriptor asset=context.getAssets().openFd(name)){
                 if(file.isFile() && file.length()==asset.getLength())continue;
@@ -59,9 +60,11 @@ final class Engine implements AutoCloseable {
         if(p.length!=3 || p[0].getPixelStride()!=1)return -1;
         Rect r=image.getCropRect();
         if(previousRotation!=rotation){reset();previousRotation=rotation;}
-        return draw(handle,target,p[0].getBuffer().slice(),p[1].getBuffer().slice(),p[2].getBuffer().slice(),
+        int rendered=draw(handle,target,p[0].getBuffer().slice(),p[1].getBuffer().slice(),p[2].getBuffer().slice(),
                 p[0].getRowStride(),p[1].getRowStride(),p[2].getRowStride(),
                 p[1].getPixelStride(),p[2].getPixelStride(),r.left,r.top,r.width()&~1,r.height()&~1,rotation,time,stats,layers,referenceX,horizon);
+        if(rendered>=0 && stats[9]>0)potholeWarningFrames++;
+        return rendered;
     }
     public void close(){if(handle!=0){close(handle);handle=0;}}
 }

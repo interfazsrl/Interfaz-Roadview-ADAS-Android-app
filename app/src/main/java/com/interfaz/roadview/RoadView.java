@@ -281,6 +281,10 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs=getSharedPreferences("settings",MODE_PRIVATE);
         layers=prefs.getInt("layers",65535);
+        if(!prefs.getBoolean("road_surface_controls_v1",false)){
+            layers|=262144;
+            prefs.edit().putInt("layers",layers).putBoolean("road_surface_controls_v1",true).apply();
+        }
         if(!prefs.getBoolean("signsV1",false)){layers|=131072;prefs.edit().putBoolean("signsV1",true).putInt("layers",layers).apply();}
         referenceX=prefs.getFloat("referenceX",.5f);horizon=prefs.getFloat("horizon",.48f);
         if(!prefs.getBoolean("multiLaneV1",false)){
@@ -428,10 +432,12 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
                 String text=String.format(Locale.US,"%s   %.0f FPS    %.1f AI/s    %.0f ms",backend,fps,rate,s[1]);
                 if((layers&131072)!=0 && s[7]<0)text+="   Signs unavailable";
                 if(s[3]>420 && s[0]>0)text=backend+"    Slow detection  \u00b7  Try Fast";
+                if((layers&262144)!=0 && s[8]<0)text+="   Potholes unavailable";
+                else if((layers&262144)!=0 && s[8]==0 && s[0]>0)text+="   Potholes loading";
                 final String current=text;
                 post(()->{stats.setText(current);stats.setTextColor(current.contains("Slow")?HONEY:WHITE);});
                 if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
-                    Log.i("RoadView",text+" boxes="+(int)s[4]+" age="+(int)s[3]+" flow="+s[5]);
+                    Log.i("RoadView",text+" boxes="+(int)s[4]+" age="+(int)s[3]+" flow="+s[5]+" pothole_status="+(int)s[8]+" potholes="+(int)s[9]);
                 frames=0;detectStart=(int)s[2];since=now;
             }
         }

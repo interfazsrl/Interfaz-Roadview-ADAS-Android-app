@@ -104,6 +104,9 @@ final class LayerPanel extends Dialog {
         toggle(body,"Cars",0,CYAN);toggle(body,"Pedestrians",1,GREEN);
         toggle(body,"Two-wheelers",2,PURPLE);toggle(body,"Trucks",3,CYAN);toggle(body,"Buses",4,CYAN);
         toggle(body,"Lead vehicle",11,MINT);
+        heading(body,"ROAD SURFACE");
+        toggle(body,"Potholes",18,0xffffcf25);
+        note(body,"Yellow warning triangles mark visible potholes. Cracks and worn asphalt are excluded; depth is not measured.");
         heading(body,"SIDE VIEWS");
         crossing=toggle(body,"Crossing",13,0xffffb75a);
         still=toggle(body,"Likely stationary",14,MUTED);
