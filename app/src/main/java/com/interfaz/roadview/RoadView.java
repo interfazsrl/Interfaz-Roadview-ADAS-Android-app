@@ -166,12 +166,12 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             public void endHold(){clipCommand(ClipSource::endHold);}
             public void rate(float value){prefs.edit().putFloat("videoRate",value).apply();clipCommand(clip->clip.setRate(value));}
         });
-        hud.setOnApplyWindowInsetsListener((v,i)->{
+        if(!useSystemBars)hud.setOnApplyWindowInsetsListener((v,i)->{
             DisplayCutout d=i.getDisplayCutout();
             if(d!=null)v.setPadding(d.getSafeInsetLeft(),d.getSafeInsetTop(),d.getSafeInsetRight(),d.getSafeInsetBottom());
             return i;
         });
-        setContentView(root);
+        setContentView(useSystemBars ? Cc4Layout.wrap(root) : root);
         refresh();
     }
     private void clipCommand(java.util.function.Consumer<ClipSource> command){
@@ -270,7 +270,14 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         if(msg!=null){note.setText(msg);hidden=false;hud.setVisibility(View.VISIBLE);}
     }
     private static String stamp(long ms){return String.format(Locale.US,"%d:%02d",ms/60000,(ms/1000)%60);}
-    private void immersive(){
+    private boolean useSystemBars;
+    String deviceModel(){return Build.MODEL;}
+    boolean usesSystemBars(){return useSystemBars;}
+    private void applyWindowMode(){
+        if(useSystemBars){
+            Cc4Layout.showSystemBars(getWindow());
+            return;
+        }
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|
@@ -298,12 +305,13 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         if(b!=null){ video=b.getParcelable("clip");position=b.getLong("time");paused=b.getBoolean("paused");}
         thread=new HandlerThread("RoadView frames",android.os.Process.THREAD_PRIORITY_DISPLAY);
         thread.start();worker=new Handler(thread.getLooper());
-        immersive();layoutUi();
+        useSystemBars=Cc4Layout.matches(deviceModel());
+        applyWindowMode();layoutUi();
     }
     @Override public void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putParcelable("clip",video);b.putLong("time",position);b.putBoolean("paused",paused);
     }
-    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
+    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)applyWindowMode();}
     @Override protected void onResume(){super.onResume();foreground=true;restart();player.show();}
     @Override protected void onPause(){foreground=false;player.suspend();stop();super.onPause();}
     @Override protected void onDestroy(){stop();thread.quitSafely();super.onDestroy();}

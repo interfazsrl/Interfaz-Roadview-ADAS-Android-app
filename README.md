@@ -4,15 +4,15 @@
 
 RoadView draws tracked vehicles, pedestrians, road boundaries and selected traffic signs over an Android camera or a local video. Lane Lab is its Windows companion for preparing and evaluating lane-training candidates from driving recordings.
 
-**Latest: RoadView 0.4.6 for Android and Lane Lab 1.3 for Windows.** Open **Releases** above to download both packages and their SHA-256 checksums.
+**RoadView 0.4.7 for Android and Lane Lab 1.3 for Windows** are available under **Releases**, along with SHA-256 checksums.
 
-The December 14 replacement APK adds playback-speed arrows, individual sign display/timer settings, two-second chevron expiry, improved far lane contacts and an experimental pothole branch with low recall. It retains the fragmented-MP4 seek repair, version 0.4.6 and the existing signing identity. Download it again to replace the earlier APK. [Lane/pothole update](docs/LANES-POTHOLES-20261214.md) · [Player controls](docs/VIDEO-PLAYER.md) · [Corrections and measured limits](docs/ROAD-CORRECTIONS-20261214.md).
+On TEYES CC4 and CC4 Pro, RoadView now leaves room for the system bars. The preview, menu and calibration controls stay within the available area. Phones keep the full-screen layout.
 
 ![RoadView lane ribbons and perspective panels during local video replay](docs/images/lane-replay.png)
 
 ## Android
 
-1. Download `Interfaz-RoadView-0.4.6-arm64.apk` from the latest release.
+1. Download `Interfaz-RoadView-0.4.7-arm64.apk` from the latest release.
 2. Install it on an ARM64 Android 10 or newer device and allow camera access.
 3. Choose **Camera** or **Video**. Open the hamburger menu for detection, lane, calibration, performance and sign settings.
 
@@ -39,7 +39,7 @@ Disabling a displayed object category does not retrain the detector or make its 
 
 The first neural-training run downloads PyTorch and dependencies. Later processing can run offline. An NVIDIA GPU helps; CPU training is supported but slower. Use only recordings you are entitled to process.
 
-Automatic labels come from UFLDv2 and YOLOP, with consistency checks between mirrored and nearby frames. They reduce manual work but are not ground truth. Training exports are saved under `Workspace/neural-exports`. **Android 0.4.6 does not automatically load these neural exports.** They must be evaluated and integrated separately. [Lane Lab guide](docs/LANE-LAB.md).
+Automatic labels come from UFLDv2 and YOLOP, with consistency checks between mirrored and nearby frames. They reduce manual work but are not ground truth. Training exports are saved under `Workspace/neural-exports`. **RoadView does not automatically load these neural exports.** They must be evaluated and integrated separately. [Lane Lab guide](docs/LANE-LAB.md).
 
 ## Current limits
 

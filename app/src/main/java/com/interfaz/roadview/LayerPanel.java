@@ -35,7 +35,7 @@ final class LayerPanel extends Dialog {
             Math.min(dp(720),host.getResources().getDisplayMetrics().widthPixels-dp(24)),
             Math.min(dp(540),host.getResources().getDisplayMetrics().heightPixels-dp(24)),Gravity.CENTER);
         outer.addView(sheet,panel);
-        outer.setOnApplyWindowInsetsListener((v,insets)->{
+        if(!host.usesSystemBars())outer.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
@@ -73,12 +73,17 @@ final class LayerPanel extends Dialog {
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         detections(sections[0]);lanes(sections[1]);calibration(sections[2]);performance(sections[3]);signs(sections[4]);
-        setContentView(outer);markDirection(mode());section(0);
+        setContentView(host.usesSystemBars() ? Cc4Layout.wrap(outer) : outer);
+        markDirection(mode());section(0);
     }
     @Override protected void onStart(){
         super.onStart();
         Window w=getWindow();
-        if(w!=null){w.setLayout(-1,-1);w.getDecorView().setSystemUiVisibility(host.getWindow().getDecorView().getSystemUiVisibility());}
+        if(w!=null){
+            w.setLayout(-1,-1);
+            if(host.usesSystemBars())Cc4Layout.showSystemBars(w);
+            else w.getDecorView().setSystemUiVisibility(host.getWindow().getDecorView().getSystemUiVisibility());
+        }
     }
     private void section(int current){
         for(int i=0;i<sections.length;i++){

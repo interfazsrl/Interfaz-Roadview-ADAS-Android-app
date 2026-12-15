@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.TextView;
 import android.widget.SeekBar;
 import android.os.Handler;
@@ -135,12 +136,55 @@ public final class PlayerInstrumentation extends Instrumentation {
         JSONObject row=new JSONObject().put("name",name).put("passed",ok).put("position_ms",position()).put("displayed_ms",displayed()).put("paused",paused());results.put(row);
         android.util.Log.i("RoadViewPlayerTest",row.toString());
     }
+    // Run on the landscape API 33 lab emulator, with its normal visible system bars.
+    private void checkWindow(String stage,View target,boolean cc4){
+        waitMs(800);
+        waitForIdleSync();
+        int[] values=new int[4];
+        runOnMainSync(()->{
+            int[] p=new int[2];
+            target.getLocationInWindow(p);
+            WindowInsets insets=target.getRootWindowInsets();
+            values[0]=insets.getInsets(WindowInsets.Type.statusBars()).top;
+            values[1]=p[1];
+            values[2]=insets.isVisible(WindowInsets.Type.statusBars()) ? 1 : 0;
+            values[3]=target.isShown() ? 1 : 0;
+        });
+        if(values[3]==0 || values[2]!=(cc4?1:0) || values[1]<values[0]
+                || (stage.startsWith("content") && values[1]!=values[0]))
+            throw new AssertionError(stage+" [bar, top, visible, shown] "+java.util.Arrays.toString(values));
+    }
+    private void windowMode(boolean cc4)throws Exception{
+        View root=(View)field("root");
+        checkWindow("content",root,cc4);
+        checkWindow("menu button",element("Open RoadView menu"),cc4);
+        LayerPanel[] panel={null};
+        runOnMainSync(()->{panel[0]=new LayerPanel(activity,131071,v->{});panel[0].show();});
+        View dialog=panel[0].getWindow().getDecorView();
+        checkWindow("settings",findText(dialog,"Done"),cc4);
+        runOnMainSync(()->{
+            findText(dialog,"Calibration").performClick();
+            findText(dialog,"Calibrate center & horizon").performClick();
+        });
+        checkWindow("calibration",findText(root,"Save"),cc4);
+        runOnMainSync(()->findText(root,"Cancel").performClick());
+        checkWindow("content after focus",root,cc4);
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();int code=0;
         try{
             Intent intent=new Intent().setClassName(getTargetContext(),"com.interfaz.roadview.ReplayTest").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
             if(arguments!=null && arguments.containsKey("fixture"))intent.putExtra("fixture",arguments.getString("fixture"));
             if(arguments!=null && "true".equals(arguments.getString("content")))intent.putExtra("content",true);
+            if(arguments!=null && "window".equals(arguments.getString("mode"))){
+                String model=arguments.getString("deviceModel","phone");
+                intent.putExtra("deviceModel",model);
+                activity=(RoadView)startActivitySync(intent);
+                windowMode(!"phone".equals(model));
+                result.putString("result","Window checks passed for "+model);
+                finish(0,result);
+                return;
+            }
             activity=(RoadView)startActivitySync(intent);
             long until=SystemClock.elapsedRealtime()+20000;
             while(position()<1000 && SystemClock.elapsedRealtime()<until)waitMs(200);
