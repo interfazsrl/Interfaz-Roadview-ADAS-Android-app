@@ -1,5 +1,7 @@
 package com.interfaz.roadview;
 
+import static com.interfaz.roadview.RoadPalette.*;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -21,7 +23,7 @@ final class PlaybackButton extends View {
         super.onDraw(canvas);
         float density=getResources().getDisplayMetrics().density;
         float cx=getWidth()/2f,cy=getHeight()/2f;
-        paint.setColor(isPressed()?0xffeffffc:0xff27efd3);
+        paint.setColor(isPressed()?ACTION_TEXT:ACCENT);
         if(playing){
             canvas.drawRoundRect(cx-10*density,cy-13*density,cx-3*density,cy+13*density,1.5f*density,1.5f*density,paint);
             canvas.drawRoundRect(cx+3*density,cy-13*density,cx+10*density,cy+13*density,1.5f*density,1.5f*density,paint);

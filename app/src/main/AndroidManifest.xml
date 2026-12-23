@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application android:label="Interfaz RoadView" android:allowBackup="false"
-            android:icon="@drawable/interfaz_icon" android:theme="@android:style/Theme.Material.NoActionBar"
+            android:icon="@drawable/interfaz_icon" android:theme="@style/RoadTheme"
             android:hardwareAccelerated="true" android:supportsRtl="true">
         <activity android:name=".RoadView" android:exported="true" android:screenOrientation="sensorLandscape"
                 android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize">

@@ -1,5 +1,7 @@
 package com.interfaz.roadview;
 
+import static com.interfaz.roadview.RoadPalette.*;
+
 import android.content.Context;
 import android.graphics.*;
 import android.view.*;
@@ -18,12 +20,16 @@ final class CameraCalibration extends FrameLayout {
         setClickable(true);
         guide=new Guide(context);addView(guide,new LayoutParams(-1,-1));
         LinearLayout row=new LinearLayout(context);row.setGravity(Gravity.CENTER);
-        row.setPadding(16,8,16,8);row.setBackgroundColor(0xe0101923);
-        TextView help=new TextView(context);help.setText("Drag the point to set the horizon and camera center");
-        help.setTextColor(Color.WHITE);help.setTextSize(15);help.setPadding(12,0,20,0);
+        row.setPadding(16,8,16,8);row.setBackgroundColor(FLOATING);
+        TextView help=new TextView(context);help.setText("Drag to the vanishing point");
+        help.setTextColor(INK);help.setTextSize(15);help.setPadding(12,0,20,0);
         row.addView(help,new LinearLayout.LayoutParams(0,-2,1));
         for(String title:new String[]{"Reset","Cancel","Save"}){
-            Button b=new Button(context);b.setText(title);row.addView(b);
+            Button b=new Button(context);b.setText(title);b.setAllCaps(false);
+            boolean primary=title.equals("Save");
+            buttonLabel(b,primary);
+            b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(primary?ACCENT:WELL));
+            row.addView(b);
             b.setOnClickListener(v->{
                 if(title.equals("Save"))save.run();
                 else if(title.equals("Cancel"))cancel.run();
@@ -42,7 +48,7 @@ final class CameraCalibration extends FrameLayout {
         @Override protected void onDraw(Canvas c){
             RectF r=image();if(r.width()<=0)return;
             float px=r.left+x*r.width(),py=r.top+y*r.height();
-            c.save();c.clipRect(r);p.setColor(0xff16dced);p.setStrokeWidth(2.5f);p.setStyle(Paint.Style.STROKE);
+            c.save();c.clipRect(r);p.setColor(ACCENT);p.setStrokeWidth(2.5f);p.setStyle(Paint.Style.STROKE);
             c.drawLine(r.left,py,r.right,py,p);
             for(float offset:new float[]{-1.4f,-.55f,-.2f,0,.2f,.55f,1.4f}){
                 p.setAlpha(offset==0?255:170);

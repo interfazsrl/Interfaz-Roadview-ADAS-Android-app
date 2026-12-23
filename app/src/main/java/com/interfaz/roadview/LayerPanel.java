@@ -1,5 +1,7 @@
 package com.interfaz.roadview;
 
+import static com.interfaz.roadview.RoadPalette.*;
+
 import android.app.Dialog;
 import android.content.res.ColorStateList;
 import android.graphics.*;
@@ -10,8 +12,8 @@ import java.util.function.IntConsumer;
 
 /** Sectioned settings; drawing options apply without restarting the camera. */
 final class LayerPanel extends Dialog {
-    private static final int CYAN=0xff20d9ff, MINT=0xff30efd5, GREEN=0xff58e59b,
-        PURPLE=0xffce9aff, ORANGE=0xffffa500, LIGHT=0xffeef5fb, MUTED=0xffa4b8c6, BASE=0xff101b24;
+    // The small category swatches correspond to the native overlays.
+    private static final int CYAN=0xff00b2d8, GREEN=0xff20ae68, PURPLE=0xff9a62ce, ORANGE=0xffff9200;
     private static final int OPTIONAL=1024|8192|16384|32768;
     private final RoadView host;
     private final IntConsumer update;
@@ -23,14 +25,14 @@ final class LayerPanel extends Dialog {
     private boolean syncing;
 
     LayerPanel(RoadView activity,int flags,IntConsumer cb){
-        super(activity,android.R.style.Theme_Material_NoActionBar);
+        super(activity,R.style.RoadTheme);
         host=activity;bits=flags;update=cb;
         Window window=getWindow();
         window.setBackgroundDrawable(new ColorDrawable(0x66000000));
         FrameLayout outer=new FrameLayout(host);
         outer.setOnClickListener(v->dismiss());
-        LinearLayout sheet=stack(true);sheet.setClickable(true);
-        sheet.setPadding(dp(18),dp(12),dp(18),dp(12));sheet.setBackground(shape(0xfa101b24,22));
+        LinearLayout sheet=stack(true);sheet.setClickable(true);sheet.setElevation(dp(10));
+        sheet.setPadding(dp(18),dp(12),dp(18),dp(12));sheet.setBackground(shape(SHEET,22));
         FrameLayout.LayoutParams panel=new FrameLayout.LayoutParams(
             Math.min(dp(720),host.getResources().getDisplayMetrics().widthPixels-dp(24)),
             Math.min(dp(540),host.getResources().getDisplayMetrics().heightPixels-dp(24)),Gravity.CENTER);
@@ -47,18 +49,18 @@ final class LayerPanel extends Dialog {
             if(p.width!=w || p.height!=h){p.width=w;p.height=h;sheet.setLayoutParams(p);}
         });
         LinearLayout header=stack(false),identity=stack(true);
-        identity.addView(text("RoadView",19,LIGHT));
+        identity.addView(text("RoadView",19,INK));
         identity.addView(text(host.versionLabel(),12,MUTED));
         header.addView(identity,new LinearLayout.LayoutParams(0,dp(52),1));
-        TextView done=text("Done",15,MINT);done.setGravity(Gravity.CENTER);
-        done.setBackground(shape(0x2030efd5,12));done.setOnClickListener(v->dismiss());
+        TextView done=text("Done",15,ACTION_TEXT);done.setGravity(Gravity.CENTER);
+        done.setBackground(shape(PEACH,12));done.setOnClickListener(v->dismiss());
         header.addView(done,dp(76),dp(48));sheet.addView(header,-1,-2);
         LinearLayout navigation=stack(false);
-        navigation.setBackground(shape(0xff071017,12));navigation.setPadding(dp(3),dp(3),dp(3),dp(3));
+        navigation.setBackground(shape(WELL,12));navigation.setPadding(dp(3),dp(3),dp(3),dp(3));
         String[] names={"Detections","Lanes","Calibration","Performance","Signs"};
         for(int i=0;i<names.length;i++){
             final int index=i;
-            TextView tab=sectionTabs[i]=text(names[i],13,LIGHT);tab.setGravity(Gravity.CENTER);
+            TextView tab=sectionTabs[i]=text(names[i],13,INK);tab.setGravity(Gravity.CENTER);
             tab.setContentDescription(names[i]+" settings");
             tab.setOnClickListener(v->section(index));
             navigation.addView(tab,new LinearLayout.LayoutParams(0,dp(48),1));
@@ -94,88 +96,109 @@ final class LayerPanel extends Dialog {
     }
     private void detections(LinearLayout body){
         heading(body,"VEHICLE DIRECTION");
-        LinearLayout options=stack(false);options.setBackground(shape(0xff071017,12));
+        LinearLayout options=stack(false);options.setBackground(shape(WELL,12));
         options.setPadding(dp(3),dp(3),dp(3),dp(3));
         String[] names={"All traffic","Same direction","Oncoming"};
         for(int i=0;i<3;i++){
             final int index=i;
-            TextView tab=directionTabs[i]=text(names[i],14,LIGHT);tab.setGravity(Gravity.CENTER);
+            TextView tab=directionTabs[i]=text(names[i],14,INK);tab.setGravity(Gravity.CENTER);
             tab.setOnClickListener(v->selectDirection(index));
             options.addView(tab,new LinearLayout.LayoutParams(0,dp(46),1));
         }
         body.addView(options,-1,-2);
-        unknown=toggle(body,"Uncertain direction",10,MUTED);
+        unknown=toggle(body,"Unknown direction",10,MUTED);
         heading(body,"ROAD USERS");
         toggle(body,"Cars",0,CYAN);toggle(body,"Pedestrians",1,GREEN);
         toggle(body,"Two-wheelers",2,PURPLE);toggle(body,"Trucks",3,CYAN);toggle(body,"Buses",4,CYAN);
-        toggle(body,"Lead vehicle",11,MINT);
+        toggle(body,"Lead vehicle",11,ACCENT);
         heading(body,"ROAD SURFACE");
         toggle(body,"Potholes",18,0xffffcf25);
-        note(body,"Yellow warning triangles mark visible potholes. Cracks and worn asphalt are excluded; depth is not measured.");
-        heading(body,"SIDE VIEWS");
+        heading(body,"SIDE-ON VEHICLES");
         crossing=toggle(body,"Crossing",13,0xffffb75a);
-        still=toggle(body,"Likely stationary",14,MUTED);
-        profile=toggle(body,"Motion unclear",15,0xffb6cfee);
+        still=toggle(body,"Stationary",14,MUTED);
+        profile=toggle(body,"Unknown motion",15,0xffb6cfee);
         heading(body,"BOX APPEARANCE");
         toggle(body,"Inner glow",6,CYAN);toggle(body,"Orange corners",7,ORANGE);
     }
     private void lanes(LinearLayout body){
-        heading(body,"LANE DISPLAY");
-        toggle(body,"Lane boundaries",5,MINT);toggle(body,"Adjacent lines",12,0xffb4e4ff);
-        toggle(body,"Lane centering colors",16,GREEN);
-        note(body,"Paint colors: red for solid markings and physical road edges; green for dashed markings; gray when uncertain. Blue shows adjacent boundaries.");
-        heading(body,"LINE CROSSING");
-        note(body,"The vertical panels pulse red on the crossed side: five smooth pulses per second for two seconds. This uses the calibrated camera reference crossing a tracked boundary; it does not measure tire position.");
-        heading(body,"CENTERING COLORS");
-        note(body,"This mode replaces the paint colors. Both sides are green at the lane center. A side gradually turns red as the camera approaches it. Gray means the boundary pair is uncertain.");
-        note(body,"Set the reference point and horizon in the Calibration section.");
-        heading(body,"LEAD VEHICLE PROXIMITY");
-        note(body,"Side panels gradually turn from green to red as the lead vehicle occupies more image height. This visual estimate is not a calibrated distance or collision warning.");
+        toggle(body,"Lane boundaries",5,ACCENT);
+        toggle(body,"Adjacent lines",12,0xff65ade3);
+        heading(body,"LANE COLORS");
+        LinearLayout modes=stack(false);modes.setBackground(shape(WELL,12));
+        modes.setPadding(dp(3),dp(3),dp(3),dp(3));body.addView(modes,-1,-2);
+        TextView paint=text("Road markings",14,INK),center=text("Lane centering",14,INK);
+        for(TextView tab:new TextView[]{paint,center}){
+            tab.setGravity(Gravity.CENTER);
+            modes.addView(tab,new LinearLayout.LayoutParams(0,dp(46),1));
+        }
+        LinearLayout key=stack(true);key.setPadding(0,dp(8),0,0);body.addView(key,-1,-2);
+        Runnable refresh=()->{
+            boolean centering=(bits&(1<<16))!=0;
+            decorate(paint,!centering);decorate(center,centering);
+            key.removeAllViews();
+            legend(key,0xffec372c,centering?"Near the edge":"Solid line or road edge");
+            legend(key,0xff1ab45c,centering?"Centered":"Dashed line");
+            legend(key,IDLE,"Uncertain");
+            legend(key,0xff65ade3,"Adjacent lane");
+        };
+        paint.setOnClickListener(v->{bits&=~(1<<16);refresh.run();publish();});
+        center.setOnClickListener(v->{bits|=1<<16;refresh.run();publish();});
+        refresh.run();
+    }
+    private void legend(LinearLayout body,int color,String name){
+        LinearLayout row=stack(false);
+        View swatch=new View(host);swatch.setBackground(shape(color,3));
+        row.addView(swatch,dp(22),dp(5));
+        TextView label=text(name,14,INK);label.setPadding(dp(12),0,0,0);
+        row.addView(label,-2,dp(36));body.addView(row,-1,-2);
     }
     private void calibration(LinearLayout body){
-        heading(body,"CAMERA REFERENCE");
-        note(body,"Move the reference point to set the horizontal center and horizon. Guide lines are visible only during calibration and disappear after saving.");
-        TextView button=text("Calibrate center & horizon",16,MINT);
-        button.setGravity(Gravity.CENTER);button.setBackground(shape(0x2030efd5,12));
+        TextView button=text("Calibrate center & horizon",16,INK);
+        buttonLabel(button,true);button.setGravity(Gravity.CENTER);button.setBackground(shape(ACCENT,12));
         button.setOnClickListener(v->{dismiss();host.calibrateCamera();});
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(54));p.topMargin=dp(12);body.addView(button,p);
     }
     private void signs(LinearLayout body){
-        heading(body,"SIGN DISPLAY");
         toggle(body,"Traffic signs",17,ORANGE);
-        note(body,"Choose which detected signs are shown. End markers still clear restrictions when their icons are hidden. Times use video time during playback.");
+        heading(body,"VISIBILITY & DURATION");
         android.content.SharedPreferences prefs=host.getSharedPreferences("settings",0);
         int[] seconds=SignSettings.durations(prefs);
         for(int i=1;i<SignSettings.NAMES.length;i++){
             final int kind=i;
-            Switch visible=new Switch(host);visible.setText(SignSettings.NAMES[i]);visible.setTextColor(LIGHT);
-            visible.setTextSize(15);visible.setThumbTintList(tint());visible.setMinHeight(dp(48));
+            Switch visible=new Switch(host);visible.setText(SignSettings.NAMES[i]);visible.setTextColor(INK);
+            visible.setTextSize(15);styleSwitch(visible);visible.setMinHeight(dp(48));
             visible.setChecked((SignSettings.mask(prefs)&(1<<i))!=0);
             visible.setOnCheckedChangeListener((v,on)->{
                 int mask=SignSettings.mask(prefs);
                 prefs.edit().putInt("signDisplayMask",on?mask|(1<<kind):mask&~(1<<kind)).apply();
             });
             body.addView(visible,-1,-2);
-            if(seconds[i]==0){note(body,"Until an ending event or a replacement restriction.");continue;}
-            String basis=(i==2 || i==3)?"Moving time without detection":(i==6 || i==10 || i==11 || i==12 || i==13)?"After confirmation":"After last detection";
-            TextView duration=text(basis+": "+seconds[i]+" s",13,MUTED);body.addView(duration,-1,dp(30));
-            SeekBar slider=new SeekBar(host);slider.setMax(29);slider.setProgress(seconds[i]-1);
+            if(seconds[i]==0)continue;
+            String basis=(i==2 || i==3)?"While moving":(i==6 || i==10 || i==11 || i==12 || i==13)?"After confirmation":"After last detection";
+            LinearLayout timing=stack(false);
+            timing.addView(text(basis,13,MUTED),-2,-2);
+            TextView duration=text(seconds[i]+" s",14,ACTION_TEXT);
+            duration.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+            SeekBar slider=new SeekBar(host);slider.setProgressDrawable(host.getDrawable(R.drawable.road_track));
+            slider.setMax(29);slider.setProgress(seconds[i]-1);
             slider.setContentDescription(SignSettings.NAMES[i]+" display duration");
             slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                 public void onProgressChanged(SeekBar s,int progress,boolean user){
-                    duration.setText(basis+": "+(progress+1)+" s");
+                    duration.setText((progress+1)+" s");
                     if(user)prefs.edit().putInt("signSeconds"+kind,progress+1).apply();
                 }
                 public void onStartTrackingTouch(SeekBar s){}
                 public void onStopTrackingTouch(SeekBar s){}
             });
-            body.addView(slider,-1,dp(48));
+            timing.addView(slider,new LinearLayout.LayoutParams(0,dp(48),1));
+            timing.addView(duration,dp(46),-2);
+            body.addView(timing,-1,-2);
         }
     }
     private void performance(LinearLayout body){
         heading(body,"DETECTION PROFILE");
         RadioGroup profiles=new RadioGroup(host);profiles.setOrientation(RadioGroup.VERTICAL);
-        String[] names={"Balanced","Fast","Detail"};
+        String[] names={"Balanced","Fast","Detail (small objects)"};
         for(int i=0;i<names.length;i++){
             RadioButton radio=radio(names[i]);radio.setId(View.generateViewId());
             profiles.addView(radio,-1,dp(48));
@@ -193,11 +216,9 @@ final class LayerPanel extends Dialog {
         automatic.setOnCheckedChangeListener((v,on)->{if(on)host.setAutomaticCompute(true);});
         cpu.setOnCheckedChangeListener((v,on)->{if(on)host.setAutomaticCompute(false);});
         body.addView(processors,-1,-2);
-        note(body,"Changes apply to the current camera or video. Fast favors speed; Detail favors smaller objects.");
-        heading(body,"VERSION");note(body,host.versionLabel());
     }
     private RadioButton radio(String title){
-        RadioButton r=new RadioButton(host);r.setText(title);r.setTextSize(15);r.setTextColor(LIGHT);
+        RadioButton r=new RadioButton(host);r.setText(title);r.setTextSize(15);r.setTextColor(INK);
         r.setButtonTintList(tint());return r;
     }
     private int mode(){return (bits&768)==256?1:(bits&768)==512?2:0;}
@@ -206,7 +227,7 @@ final class LayerPanel extends Dialog {
         update.accept(bits);
     }
     private void decorate(TextView tab,boolean selected){
-        tab.setSelected(selected);tab.setTextColor(selected?BASE:LIGHT);tab.setBackground(shape(selected?MINT:0,10));
+        tab.setSelected(selected);buttonLabel(tab,selected);tab.setBackground(shape(selected?ACCENT:0,10));
     }
     private void markDirection(int current){
         for(int i=0;i<directionTabs.length;i++)decorate(directionTabs[i],i==current);
@@ -221,22 +242,26 @@ final class LayerPanel extends Dialog {
         syncing=false;markDirection(index);publish();
     }
     private ColorStateList tint(){
-        return new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{MINT,0xff97a8b4});
+        return new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{ACCENT,IDLE});
+    }
+    private void styleSwitch(Switch sw){
+        sw.setThumbTintList(tint());
+        sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},
+            new int[]{0xffffb598,RULE}));
     }
     private Switch toggle(LinearLayout parent,String title,int bit,int color){
         int mask=1<<bit;LinearLayout row=stack(false);
         View dot=new View(host);dot.setBackground(shape(color,3));row.addView(dot,dp(9),dp(9));
-        TextView name=text(title,15,LIGHT);name.setPadding(dp(9),0,dp(8),0);name.setSingleLine(false);
+        TextView name=text(title,15,INK);name.setPadding(dp(9),0,dp(8),0);name.setSingleLine(false);
         row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         Switch sw=new Switch(host);sw.setChecked((bits&mask)!=0);sw.setContentDescription(title);
-        sw.setThumbTintList(tint());
-        sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{0xff197467,0xff344650}));
+        styleSwitch(sw);
         sw.setOnCheckedChangeListener((button,on)->{if(syncing)return;bits=on?bits|mask:bits&~mask;publish();});
         row.addView(sw,-2,dp(48));row.setOnClickListener(v->sw.toggle());parent.addView(row,-1,-2);return sw;
     }
-    private void heading(LinearLayout body,String title){body.addView(text(title,11,MUTED),-1,dp(34));}
-    private void note(LinearLayout body,String content){
-        TextView v=text(content,13,MUTED);v.setSingleLine(false);v.setPadding(0,dp(8),0,dp(8));body.addView(v,-1,-2);
+    private void heading(LinearLayout body,String title){
+        TextView label=text(title,11,ACTION_TEXT);label.setLetterSpacing(.08f);
+        body.addView(label,-1,dp(34));
     }
     private int dp(int value){return Math.round(value*host.getResources().getDisplayMetrics().density);}
     private LinearLayout stack(boolean vertical){

@@ -93,7 +93,7 @@ final class CameraSource implements Source {
         lastFrame=SystemClock.elapsedRealtime();
         loop.postDelayed(watchdog,650);
         String id=mainCamera();
-        if(id==null)throw new IllegalStateException("Rear camera unavailable. Open a video or retry.");
+        if(id==null)throw new IllegalStateException("Rear camera unavailable.");
         StreamConfigurationMap map=info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
         Size[] sizes=map.getOutputSizes(ImageFormat.YUV_420_888);
         Size size=Arrays.stream(sizes).min((a,b)->Double.compare(cost(a),cost(b))).orElse(null);

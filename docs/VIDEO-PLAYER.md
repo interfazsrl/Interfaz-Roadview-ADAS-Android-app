@@ -1,16 +1,15 @@
 # Video controls
 
-RoadView 0.4.6 separates the video controls from the application menu.
+Tap the video to show or hide playback controls. The app menu stays visible.
 
-![Paused player with seek handle, play icon and playback speed arrows](images/player-speed-0.4.6.png)
+![RoadView 0.4.9 paused with seek handle, play icon and playback speed arrows](images/player-speed-0.4.9.png)
 
-This emulator screenshot shows the controls while paused; its performance
-counters are not a physical-device benchmark.
+The screenshots show local playback in the Android emulator. Performance counters vary by device.
 
 - Drag the large round handle to seek. Its visible diameter is 28 dp and its touch area is 56 dp high.
-- Use the play/pause icon to start or stop playback.
+- Use the play/pause icon to [start playback](images/player-0.4.9.png) or pause it.
 - At the right end, use the up arrow to increase speed and the down arrow to decrease it. The selected speed appears beside the arrows and is remembered when reopening a video. Steps are 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3 and 4x.
-- Tap the video once to show or hide the player controls. They hide after five seconds without interaction. The RoadView menu and source buttons remain available.
+- The controls hide after five seconds without interaction.
 - Double-tap the left or right half to go back or forward five seconds.
 - Hold the left half to rewind; hold the right half to fast-forward. Release to return to the selected playback speed and previous paused/playing state.
 

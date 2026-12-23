@@ -1,0 +1,9 @@
+<resources>
+    <style name="RoadTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:colorAccent">#FF4800</item>
+        <item name="android:colorControlActivated">#FF4800</item>
+        <item name="android:colorControlHighlight">#2BFF4800</item>
+        <item name="android:windowBackground">#FFFEFD</item>
+    </style>
+</resources>

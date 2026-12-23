@@ -198,7 +198,7 @@ final class ClipSource implements Source {
     private void failed(Exception e) {
         Log.e("RoadView","Video",e);
         if(seekCompleted!=null){Runnable complete=seekCompleted;seekCompleted=null;complete.run();}
-        close();sink.status("Cannot read this video. Try another local MP4.");
+        close();sink.status("Try another local MP4.");
     }
     private void publishProgress(){
         // A temporary hold/scrub must not overwrite saved playback state when

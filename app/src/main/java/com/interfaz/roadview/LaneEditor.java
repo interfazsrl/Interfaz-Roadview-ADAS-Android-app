@@ -1,5 +1,7 @@
 package com.interfaz.roadview;
 
+import static com.interfaz.roadview.RoadPalette.*;
+
 import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
@@ -10,8 +12,7 @@ import java.util.*;
 
 // Annotations are stored against the decoded image, without UI or predictions.
 final class LaneEditor extends LinearLayout {
-    private static final int INK=0xff091117, PANEL=0xff192930, WHITE=0xffeff9ff;
-    private static final int[] COLORS={0xff29efd1,0xffffb959};
+    private static final int[] COLORS={ACCENT,0xffffbc45};
     private final Bitmap frame;
     private final long ms;
     private final String source,group;
@@ -56,11 +57,11 @@ final class LaneEditor extends LinearLayout {
     }
     private TextView text(String name){
         TextView t=new TextView(getContext());t.setGravity(Gravity.CENTER);t.setSingleLine();
-        t.setTextColor(WHITE);t.setTextSize(14);t.setText(name);
+        t.setTextColor(INK);t.setTextSize(14);t.setText(name);
         t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));return t;
     }
     private TextView button(LinearLayout row,String name,float weight,Runnable task){
-        TextView t=text(name);t.setBackground(bg(PANEL));
+        TextView t=text(name);t.setBackground(bg(WELL));
         t.setOnClickListener(v->{if(!saving)task.run();});
         LayoutParams lp=new LayoutParams(0,dp(42),weight);lp.setMargins(dp(3),0,dp(3),0);
         row.addView(t,lp);return t;
@@ -71,7 +72,7 @@ final class LaneEditor extends LinearLayout {
     }
     LaneEditor(Context c,Bitmap image,long time,String kind,String id,Runnable onClose){
         super(c);frame=image;ms=time;source=kind;group=id;close=onClose;
-        setOrientation(VERTICAL);setBackgroundColor(INK);setClickable(true);
+        setOrientation(VERTICAL);setBackgroundColor(SHEET);setClickable(true);
         LinearLayout top=bar();
         button(top,"Cancel",1f,close);
         String stamp=kind.equals("video")?String.format(Locale.US,"%d:%02d.%03d",ms/60000,ms/1000%60,ms%1000):"Camera";
@@ -80,7 +81,7 @@ final class LaneEditor extends LinearLayout {
         save=button(top,"Save",1f,this::save);
         sheet=new Sheet(c);
         addView(sheet,new LayoutParams(-1,0,1f));
-        hint=text("");hint.setTextSize(12);hint.setTextColor(0xffb8cdd6);addView(hint,-1,dp(24));
+        hint=text("");hint.setTextSize(12);hint.setTextColor(MUTED);addView(hint,-1,dp(24));
         LinearLayout row=bar();
         tabs[0]=button(row,"Left",1.10f,()->select(0));
         tabs[1]=button(row,"Right",1.10f,()->select(1));
@@ -100,24 +101,25 @@ final class LaneEditor extends LinearLayout {
     private void refresh(){
         for(int k=0;k<2;k++){
             tabs[k].setText((k==0?"Left  ":"Right  ")+sides[k].suffix());
-            tabs[k].setBackground(bg(k==active?COLORS[k]:PANEL));
-            tabs[k].setTextColor(k==active?INK:COLORS[k]);
+            tabs[k].setBackground(bg(k==active?ACCENT:WELL));
+            buttonLabel(tabs[k],k==active);
         }
         boolean absent=sides[active].absent;
-        negative.setBackground(bg(absent?COLORS[active]:PANEL));negative.setTextColor(absent?INK:WHITE);
+        negative.setBackground(bg(absent?ACCENT:WELL));buttonLabel(negative,absent);
         undo.setEnabled(!history.isEmpty());undo.setAlpha(history.isEmpty()?.4f:1);
         boolean any=false,valid=true;
-        String msg=absent?"No visible paint on this side. Tap again to undo.":"Tap 3+ points along the painted line, near to far. Drag to adjust.";
+        String msg=absent?"No marking selected":"Tap 3 points, near to far.";
         for(int i=0;i<2;i++){
             Side s=sides[i];any|=s.absent || !s.points.isEmpty();
             if(!s.valid()){
                 valid=false;String label=i==0?"Left":"Right";
-                msg=s.points.size()<3?label+(s.points.size()==1?" needs two more points.":" needs one more point.")+" Mark at different heights.":
-                    label+" has points at the same height. Drag one or undo.";
+                msg=s.points.size()<3?label+(s.points.size()==1?" needs 2 more points":" needs 1 more point"):
+                    label+" points must differ in height";
             }
         }
+        if(valid && any && !absent && !sides[active].points.isEmpty())msg="Drag to adjust or tap to add.";
         save.setEnabled(!saving && valid && any);save.setAlpha(save.isEnabled()?1f:.45f);
-        save.setBackground(bg(COLORS[0]));save.setTextColor(INK);
+        save.setBackground(bg(ACCENT));buttonLabel(save,true);
         hint.setText(saving?"Saving to Download/RoadView...":msg);sheet.invalidate();
     }
     private final class Sheet extends View {
@@ -144,7 +146,7 @@ final class LaneEditor extends LinearLayout {
                     if(first)outline.moveTo(px(p),py(p));else outline.lineTo(px(p),py(p));first=false;
                 }
                 pen.setStyle(Paint.Style.STROKE);
-                pen.setColor(0xba03131c);pen.setStrokeWidth(dp(4));c.drawPath(outline,pen);
+                pen.setColor(0xc21b1613);pen.setStrokeWidth(dp(4));c.drawPath(outline,pen);
                 pen.setColor(COLORS[k]);pen.setStrokeWidth(dp(2));c.drawPath(outline,pen);
                 pen.setStyle(Paint.Style.FILL);
                 for(PointF p:side.points){
@@ -217,7 +219,7 @@ final class LaneEditor extends LinearLayout {
                     saving=false;close.run();
                 });
             } catch(Exception error){
-                post(()->{saving=false;refresh();hint.setText("Save failed. Check free storage and try again.");});
+                post(()->{saving=false;refresh();hint.setText("Save failed. Check storage.");});
             }
         },"RoadView export").start();
     }

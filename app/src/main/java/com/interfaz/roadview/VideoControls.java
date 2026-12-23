@@ -1,7 +1,8 @@
 package com.interfaz.roadview;
 
+import static com.interfaz.roadview.RoadPalette.*;
+
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
@@ -49,19 +50,19 @@ final class VideoControls {
         play.setOnClickListener(v->{actions.toggle();show();});
         row.addView(play,dp(c,64),dp(c,56));
         seek=new SeekBar(c);seek.setMax(10000);seek.setContentDescription("Video position");
-        seek.setProgressTintList(ColorStateList.valueOf(0xff27efd3));
+        seek.setProgressDrawable(c.getDrawable(R.drawable.road_track));
         // A 28 dp visible thumb sits inside a 56 dp touch target. The padded
         // drawable keeps the enlarged target away from the adjacent controls.
         GradientDrawable thumb=new GradientDrawable();thumb.setShape(GradientDrawable.OVAL);
-        thumb.setColor(0xff27efd3);thumb.setStroke(dp(c,2),Color.WHITE);thumb.setSize(dp(c,28),dp(c,28));
+        thumb.setColor(ACCENT);thumb.setStroke(dp(c,2),Color.WHITE);thumb.setSize(dp(c,28),dp(c,28));
         seek.setThumb(new InsetDrawable(thumb,dp(c,14)));
         seek.setThumbOffset(dp(c,28));seek.setPadding(dp(c,28),0,dp(c,28),0);
         seek.setSplitTrack(false);
         row.addView(seek,new LinearLayout.LayoutParams(0,dp(c,56),1));
-        clock=new TextView(c);clock.setTextColor(0xfff4f9fb);clock.setTextSize(12);
+        clock=new TextView(c);clock.setTextColor(INK);clock.setTextSize(12);
         clock.setPadding(0,0,dp(c,12),0);clock.setGravity(Gravity.CENTER);
         row.addView(clock);
-        speed=new TextView(c);speed.setTextColor(0xfff4f9fb);speed.setTextSize(13);speed.setGravity(Gravity.CENTER);
+        speed=new TextView(c);speed.setTextColor(INK);speed.setTextSize(13);speed.setGravity(Gravity.CENTER);
         row.addView(speed,dp(c,48),dp(c,48));
         LinearLayout arrows=new LinearLayout(c);arrows.setOrientation(LinearLayout.VERTICAL);
         faster=new SpeedButton(c,1);slower=new SpeedButton(c,-1);

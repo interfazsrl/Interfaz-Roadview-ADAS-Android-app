@@ -1,5 +1,7 @@
 package com.interfaz.roadview;
 
+import static com.interfaz.roadview.RoadPalette.*;
+
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
@@ -17,8 +19,6 @@ import android.widget.*;
 import java.util.Locale;
 
 public class RoadView extends Activity implements SurfaceHolder.Callback {
-    private static final int MINT=0xff27efd3, HONEY=0xffffc13e, WHITE=0xfff4f9fb, MUTED=0xffbacad4;
-    private static final int PANEL=0xe4101a22, BG=0xff080f14;
     private static final int CAMERA=100, OPEN=101;
     private static final String[] MODE={"Balanced","Fast","Detail"};
     private HandlerThread thread;
@@ -66,7 +66,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         return v;
     }
     private TextView action(String name,View.OnClickListener listener) {
-        TextView t=label(name,14,WHITE,true);
+        TextView t=label(name,14,INK,true);
         t.setPadding(dp(15),0,dp(15),0);t.setMinHeight(dp(40));
         t.setOnClickListener(listener);
         t.setOnTouchListener((v,e)->{
@@ -75,20 +75,21 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         return t;
     }
     private void active(TextView b,boolean selected){
-        b.setBackground(pill(selected?MINT:Color.TRANSPARENT,0,14));
-        b.setTextColor(selected?BG:WHITE);
+        b.setBackground(pill(selected?ACCENT:Color.TRANSPARENT,0,14));
+        buttonLabel(b,selected);
     }
     private LinearLayout panel(int gravity,int side,int offset) {
         LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4),dp(4),dp(4),dp(4));
-        row.setBackground(pill(PANEL,0x42d4f4ff,18));
+        row.setElevation(dp(4));
+        row.setBackground(pill(FLOATING,0x38ffffff,18));
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,-2,gravity);
         p.setMargins(dp(side),dp(offset),dp(side),dp(offset));hud.addView(row,p);return row;
     }
     private void layoutUi() {
         root=new FrameLayout(this);
-        root.setBackgroundColor(BG);
+        root.setBackgroundColor(SHEET);
         preview=new SurfaceView(this);preview.getHolder().setFormat(PixelFormat.RGBA_8888);
         root.addView(preview,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         preview.getHolder().addCallback(this);
@@ -99,7 +100,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout identity=panel(Gravity.TOP|Gravity.START,16,14);
         layersButton=action("\u2630",v->new LayerPanel(this,layers,this::setLayers).show());
-        layersButton.setTextSize(25);layersButton.setTextColor(MINT);
+        layersButton.setTextSize(25);layersButton.setTextColor(ACCENT);
         layersButton.setPadding(0,0,0,0);
         identity.addView(layersButton,dp(48),dp(48));
         ImageView logo=new ImageView(this);
@@ -110,16 +111,16 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         identity.addView(logo,dp(36),dp(36));
         LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(8),0,dp(12),0);
-        TextView title=label("RoadView",16,WHITE,true);title.setGravity(Gravity.START);
+        TextView title=label("RoadView",16,INK,true);title.setGravity(Gravity.START);
         TextView version=label(versionLabel(),10,MUTED,false);version.setGravity(Gravity.START);
         brand.addView(title);brand.addView(version);identity.addView(brand);
         setLayers(layers);
         LinearLayout info=panel(Gravity.TOP|Gravity.END,16,14);
-        stats=label("Starting",12,WHITE,true);
+        stats=label("Starting",12,INK,true);
         stats.setPadding(dp(10),0,dp(10),0);
         info.addView(stats,-2,dp(32));
-        note=label("",15,WHITE,true);note.setSingleLine(false);
-        note.setPadding(dp(20),dp(12),dp(20),dp(12));note.setBackground(pill(PANEL,0x33ffffff,16));
+        note=label("",15,INK,true);note.setSingleLine(false);
+        note.setPadding(dp(20),dp(12),dp(20),dp(12));note.setBackground(pill(FLOATING,RULE,16));
         FrameLayout.LayoutParams center=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER);
         center.leftMargin=center.rightMargin=dp(28);hud.addView(note,center);
         LinearLayout sources=panel(Gravity.BOTTOM|Gravity.START,16,14);
@@ -136,8 +137,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             catch(Exception e){message("No video picker is installed.");}
         });
         sources.addView(camera);sources.addView(clips);
-        TextView mark=action("Mark",v->markFrame());
-        mark.setTextColor(HONEY);sources.addView(mark);
+        TextView mark=action("Mark lanes",v->markFrame());
+        mark.setTextColor(ACTION_TEXT);sources.addView(mark);
         LinearLayout controls=panel(Gravity.BOTTOM|Gravity.END,16,14);
         mode=action("",v->{
             setPerformanceProfile((profile+1)%MODE.length);
@@ -146,7 +147,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             setAutomaticCompute(!gpu);
         });
         controls.addView(mode);
-        View sep=new View(this);sep.setBackgroundColor(0x4df0ffff);
+        View sep=new View(this);sep.setBackgroundColor(RULE);
         controls.addView(sep,dp(1),dp(16));controls.addView(compute);
         timeline=panel(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL,16,70);
         timeline.getLayoutParams().width=-1;
@@ -241,7 +242,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private void refresh(){
         active(camera,video==null);active(clips,video!=null);
         mode.setText(MODE[profile]+"  \u21bb");
-        compute.setText(gpu?"Auto":"CPU");compute.setTextColor(MINT);
+        compute.setText(gpu?"Auto":"CPU");compute.setTextColor(ACTION_TEXT);
         player.enable(video!=null);
         stats.setText("Starting");
     }
@@ -341,7 +342,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
                 previous.close();
             } catch(Exception e){
                 Log.e("RoadView","Model change",e);
-                runOnUiThread(()->{if(token==generation)message("Cannot load profile. Previous model still active.");});
+                runOnUiThread(()->{if(token==generation)message("Profile unchanged. Try again.");});
             }
         });
     }
@@ -381,7 +382,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             } catch(Exception | LinkageError e) {
                 Log.e("RoadView","Start",e);release();
                 runOnUiThread(()->{if(token==generation)message(clip==null?
-                    "Unable to open camera. Tap Camera to retry or select Video.":"Unable to open video. Select another file.");});
+                    "Tap Camera to retry.":"Choose another video.");});
             }
         });
     }
@@ -430,7 +431,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             errors=0;
             float[] s=engine.stats;
             if(s[0]<0 && !failed){
-                failed=true;status("Detector unavailable. Try CPU or another profile.");
+                failed=true;status("Try CPU or another profile.");
             }
             frames++;
             long now=SystemClock.elapsedRealtime(),dt=now-since;
@@ -443,7 +444,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
                 if((layers&262144)!=0 && s[8]<0)text+="   Potholes unavailable";
                 else if((layers&262144)!=0 && s[8]==0 && s[0]>0)text+="   Potholes loading";
                 final String current=text;
-                post(()->{stats.setText(current);stats.setTextColor(current.contains("Slow")?HONEY:WHITE);});
+                post(()->{stats.setText(current);stats.setTextColor(current.contains("Slow")?ACTION_TEXT:INK);});
                 if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
                     Log.i("RoadView",text+" boxes="+(int)s[4]+" age="+(int)s[3]+" flow="+s[5]+" pothole_status="+(int)s[8]+" potholes="+(int)s[9]);
                 frames=0;detectStart=(int)s[2];since=now;

@@ -159,16 +159,30 @@ public final class PlayerInstrumentation extends Instrumentation {
         checkWindow("content",root,cc4);
         checkWindow("menu button",element("Open RoadView menu"),cc4);
         LayerPanel[] panel={null};
-        runOnMainSync(()->{panel[0]=new LayerPanel(activity,131071,v->{});panel[0].show();});
+        int[] flags={131071};
+        runOnMainSync(()->{panel[0]=new LayerPanel(activity,flags[0],v->flags[0]=v);panel[0].show();});
         View dialog=panel[0].getWindow().getDecorView();
         checkWindow("settings",findText(dialog,"Done"),cc4);
+        runOnMainSync(()->findText(dialog,"Lanes").performClick());
+        checkWindow("lane key",findText(dialog,"Centered"),cc4);
+        runOnMainSync(()->findText(dialog,"Road markings").performClick());
+        if(flags[0]!=65535 || findText(dialog,"Dashed line")==null)throw new AssertionError("Road markings mode");
+        checkAccent(findText(dialog,"Road markings"));
+        runOnMainSync(()->findText(dialog,"Lane centering").performClick());
+        if(flags[0]!=131071 || findText(dialog,"Near the edge")==null)throw new AssertionError("Centering mode");
+        checkAccent(findText(dialog,"Lane centering"));
         runOnMainSync(()->{
             findText(dialog,"Calibration").performClick();
             findText(dialog,"Calibrate center & horizon").performClick();
         });
         checkWindow("calibration",findText(root,"Save"),cc4);
+        checkAccent(findText(root,"Save"));
         runOnMainSync(()->findText(root,"Cancel").performClick());
         checkWindow("content after focus",root,cc4);
+    }
+    private void checkAccent(View button){
+        if(((TextView)button).getCurrentTextColor()!=android.graphics.Color.WHITE)
+            throw new AssertionError("Expected a white label on the orange button");
     }
     @Override public void onStart(){
         Bundle result=new Bundle();int code=0;

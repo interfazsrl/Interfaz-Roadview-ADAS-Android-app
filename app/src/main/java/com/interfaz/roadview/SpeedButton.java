@@ -1,5 +1,7 @@
 package com.interfaz.roadview;
 
+import static com.interfaz.roadview.RoadPalette.*;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -17,7 +19,7 @@ final class SpeedButton extends View {
     }
     @Override protected void onDraw(Canvas canvas){
         float d=getResources().getDisplayMetrics().density,cx=getWidth()/2f,cy=getHeight()/2f;
-        paint.setColor(!isEnabled()?0xff566873:isPressed()?0xffeffffc:0xff27efd3);
+        paint.setColor(!isEnabled()?RULE:isPressed()?ACTION_TEXT:ACCENT);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3*d);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
         float tip=cy-direction*10*d;
         arrow.reset();arrow.moveTo(cx,cy+direction*10*d);arrow.lineTo(cx,tip);
