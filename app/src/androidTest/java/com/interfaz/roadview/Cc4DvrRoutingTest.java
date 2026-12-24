@@ -28,8 +28,9 @@ public final class Cc4DvrRoutingTest {
         check(!Cc4Dvr.supports(info),"unexpected package");
         check(!Cc4Dvr.supports(null),"missing package");
         for(int channel=-1;channel<=12;channel++){
-            boolean allowed=switch(channel){case 0,1,2,3,5,7 -> true;default -> false;};
+            boolean allowed=channel>=0 && channel<12;
             check(Cc4Dvr.selectable(channel)==allowed,"channel "+channel);
+            if(allowed)check(Cc4Dvr.extended(channel)==(channel==4 || channel==6 || channel>=8),"extended "+channel);
         }
     }
 

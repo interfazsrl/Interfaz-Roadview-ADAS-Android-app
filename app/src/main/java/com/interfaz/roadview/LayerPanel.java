@@ -17,7 +17,7 @@ final class LayerPanel extends Dialog {
     private static final int OPTIONAL=1024|8192|16384|32768;
     private final RoadView host;
     private final IntConsumer update;
-    private static final int PRIVACY=5;
+    private static final int DISPLAY=5,PRIVACY=6;
     private final TextView[] directionTabs=new TextView[3],sectionTabs=new TextView[PRIVACY+1];
     private final LinearLayout[] sections=new LinearLayout[PRIVACY+1];
     private Switch unknown,crossing,still,profile;
@@ -53,6 +53,10 @@ final class LayerPanel extends Dialog {
         identity.addView(text("RoadView",19,INK));
         identity.addView(text(host.versionLabel(),12,MUTED));
         header.addView(identity,new LinearLayout.LayoutParams(0,dp(52),1));
+        TextView display=sectionTabs[DISPLAY]=text("Display",14,ACTION_TEXT);
+        display.setGravity(Gravity.CENTER);
+        display.setOnClickListener(v->section(DISPLAY));
+        header.addView(display,dp(88),dp(48));
         TextView privacy=sectionTabs[PRIVACY]=text("Privacy",14,ACTION_TEXT);
         privacy.setGravity(Gravity.CENTER);
         privacy.setOnClickListener(v->section(PRIVACY));
@@ -82,6 +86,7 @@ final class LayerPanel extends Dialog {
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         detections(sections[0]);lanes(sections[1]);calibration(sections[2]);performance(sections[3]);signs(sections[4]);
+        display(sections[DISPLAY]);
         privacy(sections[PRIVACY]);
         setContentView(host.usesSystemBars() ? Cc4Layout.wrap(outer) : outer);
         markDirection(mode());section(0);
@@ -225,6 +230,70 @@ final class LayerPanel extends Dialog {
             timing.addView(duration,dp(46),-2);
             body.addView(timing,-1,-2);
         }
+    }
+    private void display(LinearLayout body){
+        android.content.SharedPreferences prefs=host.getSharedPreferences("settings",0);
+        heading(body,"INTERFACE SIZE");
+        int initial=Math.max(65,Math.min(host.scaleLimit(),prefs.getInt("uiScale",100)));
+        TextView scale=text(initial+"%",16,INK);
+        LinearLayout sizing=stack(false);
+        sizing.addView(scale,dp(64),dp(50));
+        SeekBar size=new SeekBar(host);
+        size.setContentDescription("Interface size");
+        size.setMax((host.scaleLimit()-65)/5);size.setProgress((initial-65)/5);
+        size.setProgressDrawable(host.getDrawable(R.drawable.road_track));
+        sizing.addView(size,new LinearLayout.LayoutParams(0,dp(50),1));
+        TextView reset=text("Reset",14,ACTION_TEXT);reset.setGravity(Gravity.CENTER);
+        reset.setOnClickListener(v->size.setProgress(7));
+        sizing.addView(reset,dp(76),dp(48));
+        TextView apply=text("Apply",14,INK);apply.setGravity(Gravity.CENTER);
+        apply.setBackground(shape(ACCENT,12));buttonLabel(apply,true);
+        apply.setOnClickListener(v->{
+            int percent=65+5*size.getProgress();
+            if(percent==initial)return;
+            prefs.edit().putInt("uiScale",percent).apply();
+            dismiss();host.recreate();
+        });
+        sizing.addView(apply,dp(84),dp(48));
+        body.addView(sizing,-1,-2);
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int progress,boolean user){
+                int percent=65+5*progress;scale.setText(percent+"%");
+                apply.setEnabled(percent!=initial);apply.setAlpha(percent==initial?.45f:1f);
+            }
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
+        apply.setAlpha(.45f);apply.setEnabled(false);
+        heading(body,"CONTROLS");
+        Switch hide=new Switch(host);hide.setText("Auto-hide controls");styleSwitch(hide);
+        hide.setTextSize(15);hide.setTextColor(INK);hide.setChecked(prefs.getBoolean("hudAutoHide",true));
+        body.addView(hide,-1,dp(48));
+        LinearLayout timing=stack(false);
+        timing.addView(text("After last touch",14,MUTED),-2,-2);
+        int seconds=Math.max(1,Math.min(60,prefs.getInt("hudSeconds",5)));
+        TextView duration=text(seconds+" s",15,ACTION_TEXT);
+        duration.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        SeekBar delay=new SeekBar(host);
+        delay.setContentDescription("Auto-hide delay");
+        delay.setMax(59);delay.setProgress(seconds-1);
+        delay.setProgressDrawable(host.getDrawable(R.drawable.road_track));
+        delay.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int progress,boolean user){
+                duration.setText((progress+1)+" s");
+                if(user)prefs.edit().putInt("hudSeconds",progress+1).apply();
+            }
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
+        timing.addView(delay,new LinearLayout.LayoutParams(0,dp(48),1));
+        timing.addView(duration,dp(52),dp(48));
+        timing.setVisibility(hide.isChecked()?View.VISIBLE:View.GONE);
+        hide.setOnCheckedChangeListener((v,on)->{
+            prefs.edit().putBoolean("hudAutoHide",on).apply();
+            timing.setVisibility(on?View.VISIBLE:View.GONE);
+        });
+        body.addView(timing,-1,-2);
     }
     private void performance(LinearLayout body){
         heading(body,"DETECTION PROFILE");

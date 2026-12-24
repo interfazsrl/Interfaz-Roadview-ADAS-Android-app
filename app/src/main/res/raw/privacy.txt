@@ -13,5 +13,8 @@ RoadView uses frames in memory and stops the preview when you leave the app. It 
 Files you save
 Saving lane markings creates a ZIP in Downloads/RoadView. It contains a frame, your annotations, frame size, time, source type and a grouping identifier based on the camera session or video reference. Images may show people and license plates. Review files before sharing. They can remain after uninstall. Delete them using your file manager.
 
+Camera tests
+On a CC4, camera tests show temporary thumbnails and save your chosen camera assignments locally. Export report saves a text file in Downloads/RoadView with the device model, software versions, camera settings, channel status and frame counts. It contains no images or device identifiers. RoadView does not send this file anywhere. You can delete it with your file manager.
+
 Contact
 For privacy questions or requests, email sorin.botirla@interfaz.ro. Avoid sending identifiable footage.

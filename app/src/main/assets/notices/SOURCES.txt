@@ -11,10 +11,10 @@ ncnn 20261020 (Tencent)
 https://github.com/Tencent/ncnn
 See ncnn.txt for BSD and third-party notices.
 
-OpenCV 4.13.0, Apache License 2.0
+OpenCV 4.14.0, Apache License 2.0
 https://github.com/opencv/opencv
-Android library from org.opencv:opencv:4.13.0
-AAR SHA-256 a8c9b0929d8d6367bb476320a1f36587db2b57ea18d8f7521ce509514903ca04
+Android library from org.opencv:opencv:4.14.0
+AAR SHA-256 6d11b40f6a54113dafe8540b1237b637193cb21e83deb11bc53d6757d35d494d
 
 Android NDK r30, LLVM libc++ and OpenMP
 See the accompanying Android NDK and LLVM notices.

@@ -25,6 +25,6 @@ if(-not(Test-Path -LiteralPath (Join-Path $root 'ncnn-20261020-android-vulkan\ar
 }
 # Extract the headers and binaries together. Older checkouts may still have
 # unversioned jni and prefab folders with 4 KB-aligned libraries.
-$opencv=Get-VerifiedArchive 'https://repo.maven.apache.org/maven2/org/opencv/opencv/4.13.0/opencv-4.13.0.aar' 'opencv-4.13.0.zip' 'a8c9b0929d8d6367bb476320a1f36587db2b57ea18d8f7521ce509514903ca04'
-Expand-Archive -LiteralPath $opencv -DestinationPath (Join-Path $root 'opencv-4.13.0') -Force
+$opencv=Get-VerifiedArchive 'https://repo.maven.apache.org/maven2/org/opencv/opencv/4.14.0/opencv-4.14.0.aar' 'opencv-4.14.0.zip' '6d11b40f6a54113dafe8540b1237b637193cb21e83deb11bc53d6757d35d494d'
+Expand-Archive -LiteralPath $opencv -DestinationPath (Join-Path $root 'opencv-4.14.0') -Force
 Write-Output 'Native dependencies are ready. Keep their license notices with redistributed binaries.'

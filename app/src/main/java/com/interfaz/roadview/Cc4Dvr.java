@@ -52,6 +52,8 @@ final class Cc4Dvr implements AutoCloseable, ServiceConnection {
     // Accessed only by RPC. A late start must always finish before its own stop.
     private IBinder remote;
     private boolean attempted;
+    private volatile String signals="unavailable";
+    String signals(){return signals;}
 
     Cc4Dvr(Context context,Handler capture){
         Context app=context.getApplicationContext();
@@ -65,7 +67,10 @@ final class Cc4Dvr implements AutoCloseable, ServiceConnection {
     }
 
     static boolean selectable(int channel){
-        return (channel>=0 && channel<=3) || channel==5 || channel==7;
+        return channel>=0 && channel<12;
+    }
+    static boolean extended(int channel){
+        return channel==4 || channel==6 || channel>=8;
     }
 
     // Called on capture, as is close(). ADAS front/rear 5/7, 360 front/rear/left/right 0/1/2/3.
@@ -125,6 +130,17 @@ final class Cc4Dvr implements AutoCloseable, ServiceConnection {
             if(closed)return;
             if(channel==7 && !directRear(service)){
                 error("DVR channel 7 is unavailable or redirected.");return;
+            }
+            if(channel==0 || channel==5 || extended(channel)){
+                // Read-only hint for the source picker. Signal flags can lag
+                // behind startup, so never use them to grant or deny a preview.
+                boolean[] flags=null;
+                try { flags=querySignals(service); }
+                catch(RemoteException | RuntimeException ignored){}
+                signals=frontSignals(flags);
+                if(extended(channel) && (flags==null || flags.length<=channel)){
+                    error("Channel not listed by DVR");return;
+                }
             }
             if(closed)return;
             if(!surface.isValid()){error("Preview surface unavailable.");return;}
@@ -189,6 +205,31 @@ final class Cc4Dvr implements AutoCloseable, ServiceConnection {
         if(bound.getAndSet(false))try{context.unbindService(this);}catch(RuntimeException ignored){}
     }
 
+    private static boolean[] readSignals(Parcel reply){
+        if(reply.dataAvail()<8 || reply.readInt()!=1)return null;
+        int count=reply.readInt();
+        if(count<0 || count>16 || reply.dataAvail()<count*4+16)return null;
+        boolean[] flags=new boolean[count];
+        for(int i=0;i<count;i++){
+            int value=reply.readInt();
+            if((value&~1)!=0)return null;
+            flags[i]=value==1;
+        }
+        return flags;
+    }
+    static boolean[] querySignals(IBinder service) throws RemoteException {
+        Parcel data=Parcel.obtain(),reply=Parcel.obtain();
+        try {
+            data.writeInterfaceToken(DESCRIPTOR);
+            transact(service,22,data,reply);
+            return readSignals(reply);
+        } finally {reply.recycle();data.recycle();}
+    }
+    static String frontSignals(boolean[] flags){
+        if(flags==null || flags.length<6)return "unavailable";
+        return "0 "+(flags[0]?"yes":"no")+"  /  5 "+(flags[5]?"yes":"no");
+    }
+
     // Only channel 7 can be translated by the service to channel 1 or 4.
     // Read the current routing fields, never infer them from signal flags.
     static boolean directRear(IBinder service) throws RemoteException {
@@ -196,11 +237,7 @@ final class Cc4Dvr implements AutoCloseable, ServiceConnection {
         try {
             data.writeInterfaceToken(DESCRIPTOR);
             transact(service,22,data,reply);
-            if(reply.dataAvail()<8 || reply.readInt()!=1)return false;
-            int count=reply.readInt();
-            // The stable prefix includes both CSI fields, even in fixed modes.
-            if(count<0 || count>16 || reply.dataAvail()<count*4+16)return false;
-            for(int i=0;i<count;i++)if((reply.readInt()&~1)!=0)return false;
+            if(readSignals(reply)==null)return false;
             int avm=reply.readInt(),hw=reply.readInt();
             if(hw<0 || hw==8)return false;
             boolean ar=hw==3 || hw==5;

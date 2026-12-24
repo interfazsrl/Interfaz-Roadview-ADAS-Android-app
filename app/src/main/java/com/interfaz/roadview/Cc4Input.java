@@ -30,14 +30,24 @@ enum Cc4Input {
         try{return context.getPackageManager().getPackageInfo(FrontPreview.PACKAGE,0).getLongVersionCode();}
         catch(PackageManager.NameNotFoundException e){return 0;}
     }
-    static Cc4Input automatic(Context context){
-        int format;
-        try{format=Settings.System.getInt(context.getContentResolver(),"SETTING_AR_FORMAT",-1);}
-        catch(SecurityException e){format=-1;}
-        return choose(cockpitVersion(context),format);
+    static int frontFormat(Context context){
+        try{return Settings.System.getInt(context.getContentResolver(),"SETTING_AR_FORMAT",-1);}
+        catch(SecurityException e){return -1;}
     }
+    // The raw system setting selects the OEM front input. It differs from
+    // the DVR service's derived AR format. Never choose by signal strength.
+    static int reverseFormat(Context context){
+        try{return Settings.System.getInt(context.getContentResolver(),"SETTING_REVERSE_CAMERA_FORMAT",-1);}
+        catch(SecurityException e){return -1;}
+    }
+    int suggestedChannel(int frontFormat,int reverseFormat){
+        if(this==FRONT)return frontFormat==2?0:frontFormat==0 || frontFormat==1?5:-1;
+        if(this==REAR)return reverseFormat<0?-1:reverseFormat==4?1:7;
+        return channel;
+    }
+    static String formatName(int value){return value>=0?Integer.toString(value):"unknown";}
     // Never compete with a cockpit that may already own the front DVR channel.
-    // A unit with no configured ADAS camera must not accidentally open AVM.
+    // Missing or unreadable settings are not evidence of a shared front input.
     static Cc4Input choose(long cockpit,int format){
         if(cockpit>=21)return SHARED;
         if(cockpit!=0 || format<0 || format==2)return ANDROID;

@@ -16,7 +16,7 @@ import static android.opengl.EGL14.*;
 import static android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
 import static android.opengl.GLES20.*;
 
-/** Camera2 PRIVATE stream for CC4 camera providers with unusable CPU YUV output.
+/** Camera2 PRIVATE or DVR stream with framing before detection and rendering.
  * The camera handler owns this context and all its resources. */
 final class CameraTexture implements AutoCloseable {
     // eglGetDisplay returns the process-wide default display. Initialize it once
@@ -185,14 +185,7 @@ final class CameraTexture implements AutoCloseable {
         if(closed)throw new IllegalStateException("Camera texture closed");
         texture.getTransformMatrix(matrix);
         glUniformMatrix4fv(transform,1,false,matrix,0);
-        // Camera2 can rotate after readback. Pan remains in display coordinates.
-        float x=s.focusX,y=s.focusY;
-        switch(rotation){
-            case 90: glUniform3f(window,y,1-x,1/s.zoom);break;
-            case 180:glUniform3f(window,1-x,1-y,1/s.zoom);break;
-            case 270:glUniform3f(window,1-y,x,1/s.zoom);break;
-            default: glUniform3f(window,x,y,1/s.zoom);
-        }
+        glUniform3f(window,s.sensorX(rotation),s.sensorY(rotation),1/s.zoom);
         int total=s.correction+s.center+s.topLeft+s.topRight+s.bottomLeft+s.bottomRight;
         glUniform4f(lens,s.correction*.01f,s.center*.01f,s.fullFrame?1:0,total>0?1:0);
         glUniform4f(corners,s.topLeft*.01f,s.topRight*.01f,s.bottomLeft*.01f,s.bottomRight*.01f);

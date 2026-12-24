@@ -23,15 +23,21 @@ final class CameraSource implements Source {
     private final CameraManager cameras;
     private final Context app;
     private final Cc4Input selected;
+    interface PreviewFactory {
+        Runnable open(int channel,Surface surface,java.util.function.Consumer<String> failure);
+    }
+    private final PreviewFactory previewFactory;
+    private Runnable closePreview;
+    private final CameraAssignments assignments;
     private Cc4Input route;
     private Cc4Dvr dvr;
     private FrontPreview shared;
     private Size fixedSize;
     private String fixedId;
-    private boolean useAndroidFallback;
+    private boolean useAndroidFallback,phoneYuv,canRetryYuv;
     private volatile LensSettings framing;
     private LensSettings applied;
-    void setFraming(LensSettings value){if(cc4)framing=value;}
+    void setFraming(LensSettings value){framing=value;}
     // Called while the render worker owns the buffer. The next readback
     // cannot update applied until that worker returns it.
     boolean wideSide(){
@@ -52,7 +58,32 @@ final class CameraSource implements Source {
     private volatile int cycle;
     private boolean streaming,busy,pending;
     private int failures,validFrames,badFrames,pendingOpens;
-    private long lastTimestamp,firstRepeated,latchedAt,submittedAt;
+    private int duplicates,greenFrames,repeatedTimes;
+    private long openedAt;
+    private boolean front(){
+        return route==Cc4Input.FRONT;
+    }
+    // A black placeholder is a renderable frame. Give the decoder its full
+    // startup window until multiple distinct frames have reached the display.
+    static boolean warmingUp(int fresh,long uptime){
+        return fresh<3 && uptime<6500;
+    }
+    static boolean exhausted(int fresh,int retries){
+        return fresh<45 && retries>=2;
+    }
+    private String routeName(){
+        return route.channel<0?route.label:route.label+"  \u00b7  DVR "+assignments.resolve(route);
+    }
+    private void report(String state){
+        if(route==null || (route!=Cc4Input.AVM_FRONT && !front()))return;
+        String signals=dvr!=null?dvr.signals():"unavailable";
+        String text=routeName()+"  \u00b7  AR "+Cc4Input.formatName(assignments.front)
+                +"\nDVR signal at start  \u00b7  "+signals
+                +"\n"+state+"  \u00b7  "+validFrames+" fresh  /  "+duplicates+" duplicate"
+                +"\n"+greenFrames+" green  /  "+repeatedTimes+" repeated timestamps";
+        sink.cameraDetails(route,text);
+    }
+    private long lastTimestamp,latchedAt,submittedAt;
     private volatile long lastFrame;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private volatile boolean stale;
@@ -73,9 +104,11 @@ final class CameraSource implements Source {
     private void watch(){
         if(closed || waiting)return;
         long now=SystemClock.elapsedRealtime(),elapsed=now-lastFrame;
-        if(elapsed>(streaming?2200:6500)){
+        if(elapsed>(streaming?2200:6500) && !(front() && warmingUp(validFrames,now-openedAt))){
             Log.w("RoadView","Last input "+(now-latchedAt)+" ms ago, render busy="+busy);
-            recover("No fresh camera frame for "+elapsed+" ms",null);return;
+            String reason=busy?"Preview render stalled":badFrames>=5 && greenFrames>0?"Invalid green camera frames":
+                    duplicates>0 && now-latchedAt<1250?"Repeated image":"No fresh frame";
+            recover(reason,null);return;
         }
         loop.postDelayed(watchdog,400);
     }
@@ -95,14 +128,20 @@ final class CameraSource implements Source {
         Log.w("RoadView",route+": "+why,error);
         waiting=true;
         boolean hadFrames=streaming;
+        // Some Camera2 implementations list PRIVATE streams but cannot configure
+        // or sample them. Fall back once per phone session, preserving the crop.
+        if(!cc4 && canRetryYuv){
+            phoneYuv=true;
+            Log.i("RoadView","Retrying phone preview with YUV");
+        }
+        report(why);
         sink.cameraInterrupted("Reconnecting camera");
         disconnect();
         frames.post(()->{if(!closed)sink.reset();});
-        if(route!=Cc4Input.ANDROID && !hadFrames){
+        if(route!=Cc4Input.ANDROID && (!hadFrames || (front() && exhausted(validFrames,failures)))){
             // Never replace a manually selected view with a different camera.
             if(selected!=Cc4Input.AUTO){
-                sink.status(why.startsWith("No fresh") || why.startsWith("Invalid green")
-                        ?route.label+"  /  No signal":why);
+                sink.status(routeName()+"\n"+why+"  \u00b7  Tap the source to retry");
                 return;
             }
             useAndroidFallback=true;
@@ -110,24 +149,29 @@ final class CameraSource implements Source {
         if(hadFrames && selected==Cc4Input.AUTO && useAndroidFallback && validFrames>=45)
             useAndroidFallback=false;
         int delay=Math.min(12000,450<<Math.min(failures++,5));
-        sink.status(useAndroidFallback?"Opening Android camera":"Reconnecting camera  /  "+failures);
+        sink.status(useAndroidFallback?"Opening Android camera":front()?routeName()+"\n"+why+"  \u00b7  Retry "+failures:
+                "Reconnecting camera  /  "+failures);
         loop.postDelayed(retry,delay);
     }
     private CameraCharacteristics info;
     private int sensor;
     CameraSource(Context context, Display display, Handler handler, Sink sink,boolean cc4,Cc4Input selected) {
+        this(context,display,handler,sink,cc4,selected,null);
+    }
+    CameraSource(Context context,Display display,Handler handler,Sink sink,boolean cc4,Cc4Input selected,
+                 PreviewFactory previewFactory){
         this.app=context.getApplicationContext();
+        this.previewFactory=previewFactory;
+        assignments=cc4?new CameraAssignments(app):null;
         this.selected=cc4?selected:Cc4Input.ANDROID;
-        applied=framing=cc4?LensSettings.load(app,selected):LensSettings.ORIGINAL;
+        applied=framing=cc4?LensSettings.load(app,selected):LensSettings.loadPhone(app);
         this.display=display;
         this.sink=sink;
         cameras=context.getSystemService(CameraManager.class);
         this.cc4=cc4;frames=handler;
-        if(cc4){
-            capture=new HandlerThread("RoadView camera");
-            capture.start();
-            loop=new Handler(capture.getLooper());
-        }else{capture=null;loop=frames;}
+        capture=new HandlerThread("RoadView camera");
+        capture.start();
+        loop=new Handler(capture.getLooper());
     }
     // Prefer the primary back-facing logical camera at its native 1x zoom.
     private String mainCamera() throws CameraAccessException {
@@ -137,8 +181,8 @@ final class CameraSource implements Source {
             CameraCharacteristics c=cameras.getCameraCharacteristics(id);
             if(!Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(c.get(CameraCharacteristics.LENS_FACING))) continue;
             StreamConfigurationMap map=c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            if(map==null || (cc4?map.getOutputSizes(SurfaceTexture.class)
-                    :map.getOutputSizes(ImageFormat.YUV_420_888))==null)continue;
+            if(map==null || (!available(map.getOutputSizes(SurfaceTexture.class))
+                    && (cc4 || !available(map.getOutputSizes(ImageFormat.YUV_420_888)))))continue;
             double score="0".equals(id)?-100:0;
             float[] f=c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
             SizeF size=c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
@@ -151,6 +195,7 @@ final class CameraSource implements Source {
         }
         return best;
     }
+    private static boolean available(Size[] sizes){return sizes!=null && sizes.length>0;}
     private double cost(Size size){
         int w=size.getWidth(),h=size.getHeight();
         return Math.abs(w-1280)+Math.abs(h-720)+1600*Math.abs((double)w/h-16./9.)+(w>1920?3000:0);
@@ -160,29 +205,33 @@ final class CameraSource implements Source {
         sensor=0;
         texture=new CameraTexture(1280,720,loop,()->textureFrame(id,1280,720));
         target=texture.surface();
-        Log.i("RoadView","CC4 "+route.label+" 1280x720 texture");
+        Log.i("RoadView","CC4 "+routeName()+" 1280x720 texture");
         java.util.function.Consumer<String> failed=reason->{
             if(current(id))recover(reason,null);
         };
         if(route==Cc4Input.SHARED){
             shared=new FrontPreview(app,loop,target,failed);
             shared.start();
+        }else if(previewFactory!=null){
+            closePreview=previewFactory.open(assignments.resolve(route),target,failed);
         }else{
             dvr=new Cc4Dvr(app,loop);
-            dvr.start(route.channel,target,failed);
+            dvr.start(assignments.resolve(route),target,failed);
         }
     }
     @SuppressLint("MissingPermission")
     private void open() throws Exception {
         int sessionId=++cycle;
         streaming=busy=pending=false;badFrames=0;
-        validFrames=0;lastTimestamp=-1;firstRepeated=0;
+        validFrames=0;lastTimestamp=-1;canRetryYuv=false;
         stale=false;
-        latchedAt=lastFrame=SystemClock.elapsedRealtime();
+        duplicates=greenFrames=repeatedTimes=0;
+        openedAt=latchedAt=lastFrame=SystemClock.elapsedRealtime();
         submittedAt=0;
         loop.postDelayed(watchdog,400);
-        route=selected==Cc4Input.AUTO && !useAndroidFallback?Cc4Input.automatic(app):
+        route=selected==Cc4Input.AUTO && !useAndroidFallback?assignments.automatic(Cc4Input.cockpitVersion(app)):
                 useAndroidFallback?Cc4Input.ANDROID:selected;
+        report("Opening");
         if(route!=Cc4Input.ANDROID){openPreview(sessionId);return;}
         String id=mainCamera();
         if(id==null)throw new IllegalStateException("Rear camera unavailable.");
@@ -190,8 +239,11 @@ final class CameraSource implements Source {
         StreamConfigurationMap map=info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
         // CC4's CPU YUV planes can be displaced by 48 chroma rows. A provider
         // restart must reopen the same texture, never rotate through YUV or 4:3.
-        boolean useTexture=cc4;
-        Size[] sizes=useTexture?map.getOutputSizes(SurfaceTexture.class):map.getOutputSizes(ImageFormat.YUV_420_888);
+        Size[] textures=map.getOutputSizes(SurfaceTexture.class);
+        Size[] yuv=cc4?null:map.getOutputSizes(ImageFormat.YUV_420_888);
+        boolean useTexture=cc4 || (available(textures) && (!phoneYuv || !available(yuv)));
+        canRetryYuv=useTexture && available(yuv);
+        Size[] sizes=useTexture?textures:yuv;
         if(sizes==null || sizes.length==0)throw new IllegalStateException("No supported camera resolution");
         Size size=Arrays.stream(sizes).min((a,b)->Double.compare(cost(a),cost(b))).get();
         if(cc4){
@@ -207,14 +259,14 @@ final class CameraSource implements Source {
             target=texture.surface();
         }else{
             reader=ImageReader.newInstance(width,height,ImageFormat.YUV_420_888,3);
-            reader.setOnImageAvailableListener(r->yuvFrame(sessionId,r),frames);
+            reader.setOnImageAvailableListener(new PhoneFrames(sessionId),frames);
             target=reader.getSurface();
         }
         cameras.openCamera(id,new CameraDevice.StateCallback(){
             boolean opening=true;
             private void openFinished(){
                 if(opening){opening=false;--pendingOpens;}
-                if(closed && capture!=null && pendingOpens==0)capture.quitSafely();
+                if(closed && pendingOpens==0)capture.quitSafely();
             }
             @Override public void onOpened(CameraDevice device){
                 openFinished();
@@ -246,19 +298,30 @@ final class CameraSource implements Source {
         ++pendingOpens;
     }
     private int rotation(){return route==Cc4Input.ANDROID?(sensor-display.getRotation()*90+360)%360:0;}
-    private void yuvFrame(int id,ImageReader input){
-        if(!current(id))return;
-        try(Image img=input.acquireLatestImage()){
-            if(img==null || !current(id))return;
-            long now=SystemClock.elapsedRealtime(),ts=img.getTimestamp();
-            if(ts>0 && ts==lastTimestamp){
-                if(firstRepeated==0)firstRepeated=now;
-                if(now-firstRepeated>2600){loop.post(()->{if(current(id))recover("Stalled camera timestamps",null);});return;}
-            }else firstRepeated=0;
-            lastTimestamp=ts;
-            int result=sink.frame(img,rotation(),ts<=0?now:ts/1000000L);
-            loop.post(()->presented(id,result));
-        }catch(RuntimeException e){loop.post(()->{if(current(id))recover("Camera frame unavailable",e);});}
+    // The YUV callback and native plane reader share the render worker. Keep
+    // timestamp state local to the reader, independent of a reconnect in progress.
+    private final class PhoneFrames implements ImageReader.OnImageAvailableListener {
+        private final int id;
+        private long previous=-1,firstRepeated;
+        PhoneFrames(int id){this.id=id;}
+        @Override public void onImageAvailable(ImageReader input){
+            if(!current(id))return;
+            try(Image img=input.acquireLatestImage()){
+                if(img==null || !current(id))return;
+                long now=SystemClock.elapsedRealtime(),ts=img.getTimestamp();
+                if(ts>0 && ts==previous){
+                    if(firstRepeated==0)firstRepeated=now;
+                    if(now-firstRepeated>2600){loop.post(()->{if(current(id))recover("Stalled camera timestamps",null);});return;}
+                }else firstRepeated=0;
+                previous=ts;
+                int rot=rotation();
+                LensSettings crop=framing;
+                if(crop.zoom>1)img.setCropRect(crop.yuvCrop(img.getCropRect(),rot));
+                if(applied!=crop){applied=crop;sink.reset();}
+                int result=sink.frame(img,rot,ts<=0?now:ts/1000000L);
+                loop.post(()->presented(id,result));
+            }catch(RuntimeException e){loop.post(()->{if(current(id))recover("Camera frame unavailable",e);});}
+        }
     }
 
     // At most one buffer is borrowed by the render worker. During inference
@@ -268,7 +331,13 @@ final class CameraSource implements Source {
         try{
             long ts=texture.latch();
             if(shared!=null)shared.request();
-            if(!current(id) || (ts>0 && ts==lastTimestamp))return;
+            if(!current(id))return;
+            if(ts>0 && ts==lastTimestamp){
+                // A DVR producer may reuse a presentation timestamp. Native
+                // CameraHealth checks the actual pixels before reporting life.
+                if(route.channel<0)return;
+                ++repeatedTimes;
+            }
             lastTimestamp=ts;
             latchedAt=SystemClock.elapsedRealtime();
             pending=true;
@@ -279,18 +348,21 @@ final class CameraSource implements Source {
         pending=false;
         try{
             LensSettings currentFrame=framing;
-            ByteBuffer rgba=texture.read(currentFrame,rotation());
+            int rot=rotation();
+            ByteBuffer rgba=texture.read(currentFrame,rot);
             if(applied!=currentFrame){
                 applied=currentFrame;
                 frames.post(()->{if(current(id))sink.reset();});
             }
             submittedAt=latchedAt;
-            submitTexture(id,rgba,width,height);
+            submitTexture(id,rgba,width,height,rot);
         }catch(RuntimeException e){recover("Preview readback unavailable",e);}
     }
     void submitTexture(int id,ByteBuffer rgba,int width,int height){
+        submitTexture(id,rgba,width,height,rotation());
+    }
+    private void submitTexture(int id,ByteBuffer rgba,int width,int height,int rot){
         if(!current(id) || busy)return;
-        int rot=rotation();
         long now=submittedAt>0?submittedAt:SystemClock.elapsedRealtime();
         busy=true;
         frames.post(()->{
@@ -309,20 +381,23 @@ final class CameraSource implements Source {
     }
     private void presented(int id,int result){
         if(!current(id))return;
-        if(result==-4)return;
+        if(result==-4){++duplicates;return;}
         if(result<=0){
-            if(++badFrames>=5)recover(result==-3?"Invalid green camera frames":"Repeated render errors",null);
+            if(result==-3)++greenFrames;
+            if(++badFrames>=5 && !(front() && result==-3 && warmingUp(validFrames,SystemClock.elapsedRealtime()-openedAt)))
+                recover(result==-3?"Invalid green camera frames":"Repeated render errors",null);
             return;
         }
         badFrames=0;lastFrame=SystemClock.elapsedRealtime();
         if(!streaming){
             if(failures>0)Log.i("RoadView","Camera resumed after retry");
             Log.i("RoadView","First frame: "+route.label);
-            sink.cameraRoute(route.label);
+            sink.cameraRoute(routeName());
         }
         if(stale || (!streaming && failures>0)){stale=false;sink.status(null);}
         streaming=true;
         if(++validFrames>=45)failures=0;
+        if(validFrames==1 || validFrames==3 || validFrames%45==0)report("Receiving");
     }
     private void begin() throws CameraAccessException {
         CaptureRequest.Builder request=camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
@@ -354,6 +429,7 @@ final class CameraSource implements Source {
         ImageReader old=reader;reader=null;
         CameraTexture previous=texture;texture=null;target=null;
         if(shared!=null){shared.close();shared=null;}
+        if(closePreview!=null){closePreview.run();closePreview=null;}
         if(dvr!=null){dvr.close();dvr=null;}
         if(old!=null)try{old.setOnImageAvailableListener(null,null);}catch(RuntimeException ignored){}
         if(s!=null)try{s.close();}catch(RuntimeException ignored){}
@@ -366,8 +442,7 @@ final class CameraSource implements Source {
         if(closed)return;
         closed=true;
         ui.removeCallbacks(freshness);
-        if(capture==null)disconnect();
-        else loop.post(()->{
+        loop.post(()->{
             disconnect();
             // A late onOpened still needs its handler to close the stale device.
             if(pendingOpens==0)capture.quitSafely();

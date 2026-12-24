@@ -280,6 +280,16 @@ public final class PlayerInstrumentation extends Instrumentation {
     @Override public void onStart(){
         Bundle result=new Bundle();int code=0;
         try{
+            if(arguments!=null){
+                String summary=switch(arguments.getString("mode","")){
+                    case "front-feed" -> FrontFeedTest.run(getTargetContext());
+                    case "camera-scan" -> Cc4ScannerTest.run(getTargetContext());
+                    case "camera-report" -> CameraReportTest.run(getTargetContext());
+                    case "camera-mapping" -> CameraMappingTest.run(getTargetContext());
+                    default -> null;
+                };
+                if(summary!=null){result.putString("result",summary);finish(0,result);return;}
+            }
             if(arguments!=null && "dvr-routing".equals(arguments.getString("mode"))){
                 result.putString("result",Cc4DvrRoutingTest.run());
                 finish(0,result);return;
@@ -311,6 +321,9 @@ public final class PlayerInstrumentation extends Instrumentation {
             long until=SystemClock.elapsedRealtime()+20000;
             while(position()<1000 && SystemClock.elapsedRealtime()<until)waitMs(200);
             show();if(!paused())button("Play or pause video");
+            if(arguments!=null && "hud".equals(arguments.getString("mode"))){
+                result.putString("result",HudTest.run(this,activity));finish(0,result);return;
+            }
             if(arguments!=null && "potholes".equals(arguments.getString("mode"))){
                 check("pothole layer enabled on upgrade",(((int)field("layers"))&262144)!=0);
                 LayerPanel[] panel={null};boolean[] option={false};int[] changed={0};
@@ -384,8 +397,8 @@ public final class PlayerInstrumentation extends Instrumentation {
                 show();button("Play or pause video");selected=dragThumb(.4f);
                 check("drag during playback resumes on chosen frame",reaches(selected,2000) && !paused());
                 show();button("Play or pause video");
-                waitMs(5500);check("auto-hide preserves app menu",!shown("Video position") && shown("Open RoadView menu"));
-                show();check("single tap restores player",shown("Video position"));
+                waitMs(5500);check("idle hides the HUD and player",!shown("Video position") && !shown("Open RoadView menu"));
+                show();check("single tap restores HUD and player",shown("Video position") && shown("Open RoadView menu"));
                 tap(640,350);waitMs(450);check("single tap hides only player",!shown("Video position") && shown("Open RoadView menu"));
                 show();Bitmap shot=getUiAutomation().takeScreenshot();
                 try(FileOutputStream s=new FileOutputStream(new File(getTargetContext().getFilesDir(),"player-046-long.png"))){shot.compress(Bitmap.CompressFormat.PNG,100,s);}shot.recycle();
@@ -393,8 +406,8 @@ public final class PlayerInstrumentation extends Instrumentation {
             }else{
             check("pause",paused());dragTo(.5f);
             check("scrub exact target while paused",position()>=9500 && position()<=10500 && paused());
-            waitMs(5500);check("auto-hide preserves application menu",!shown("Video position") && shown("Open RoadView menu"));
-            show();check("single tap restores controls",shown("Video position"));
+            waitMs(5500);check("idle hides the HUD and player",!shown("Video position") && !shown("Open RoadView menu"));
+            show();check("single tap restores HUD and player",shown("Video position") && shown("Open RoadView menu"));
             tap(640,350);waitMs(450);check("single tap hides only player",!shown("Video position") && shown("Open RoadView menu"));
             doubleTap(200,350);check("double left minus five seconds",position()>=4500 && position()<=5500 && paused());
             doubleTap(1000,350);check("double right plus five seconds",position()>=9500 && position()<=10500 && paused());

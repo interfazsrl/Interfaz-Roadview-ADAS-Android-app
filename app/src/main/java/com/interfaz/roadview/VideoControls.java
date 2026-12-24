@@ -6,8 +6,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -17,7 +15,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import java.util.Locale;
 
-/** Player controls have their own visibility and never hide the application HUD. */
+/** The activity owns the idle timer. A deliberate single tap toggles just the player. */
 final class VideoControls {
     interface Actions {
         void toggle();
@@ -28,7 +26,6 @@ final class VideoControls {
         void endHold();
         void rate(float value);
     }
-    private final Handler ui=new Handler(Looper.getMainLooper());
     private final LinearLayout row;
     private final View gestures;
     private final Actions actions;
@@ -41,8 +38,6 @@ final class VideoControls {
     private int rateIndex=4;
     private boolean enabled,touching,scrubbing,holding,dragging;
     private long duration;
-    private final Runnable hide=this::hideIdle;
-    private void hideIdle(){if(!touching && !scrubbing && !holding)row.setVisibility(View.GONE);}
     private int dp(Context c,int v){return Math.round(v*c.getResources().getDisplayMetrics().density);}
     VideoControls(Context c,View gestures,LinearLayout row,Actions actions){
         this.gestures=gestures;this.row=row;this.actions=actions;
@@ -72,11 +67,10 @@ final class VideoControls {
         faster.setOnClickListener(v->changeRate(1));slower.setOnClickListener(v->changeRate(-1));refreshRate();
         seek.setOnTouchListener((v,e)->{
             v.getParent().requestDisallowInterceptTouchEvent(true);
-            if(e.getActionMasked()==MotionEvent.ACTION_DOWN)ui.removeCallbacks(hide);
             return false;
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar s){dragging=scrubbing=true;ui.removeCallbacks(hide);actions.beginScrub();}
+            public void onStartTrackingTouch(SeekBar s){dragging=scrubbing=true;actions.beginScrub();}
             public void onProgressChanged(SeekBar s,int progress,boolean user){
                 if(user)clock.setText(stamp(duration*progress/10000)+" / "+stamp(duration));
             }
@@ -89,9 +83,15 @@ final class VideoControls {
             }
         });
         GestureDetector detector=new GestureDetector(c,new GestureDetector.SimpleOnGestureListener(){
-            @Override public boolean onDown(MotionEvent e){return enabled;}
+            private long revealedAt=-1;
+            @Override public boolean onDown(MotionEvent e){
+                // The HUD is still invisible during the first DOWN. Keep this gesture
+                // available for double taps and holds without undoing a single tap.
+                if(!row.isShown()){revealedAt=e.getDownTime();show();}
+                return enabled;
+            }
             @Override public boolean onSingleTapConfirmed(MotionEvent e){
-                if(enabled){if(row.getVisibility()==View.VISIBLE)row.setVisibility(View.GONE);else show();}
+                if(enabled && e.getDownTime()!=revealedAt && row.isShown())row.setVisibility(View.GONE);
                 return true;
             }
             @Override public boolean onDoubleTap(MotionEvent e){
@@ -99,7 +99,7 @@ final class VideoControls {
                 return true;
             }
             @Override public void onLongPress(MotionEvent e){
-                if(!enabled)return;
+                if(!enabled || !touching)return;
                 holding=true;actions.beginHold(e.getX()<gestures.getWidth()/2f?-1:1);
                 show();
             }
@@ -107,12 +107,11 @@ final class VideoControls {
         gestures.setOnTouchListener((v,e)->{
             if(!enabled)return false;
             int kind=e.getActionMasked();
-            if(kind==MotionEvent.ACTION_DOWN){touching=true;ui.removeCallbacks(hide);}
+            if(kind==MotionEvent.ACTION_DOWN)touching=true;
             detector.onTouchEvent(e);
             if(kind==MotionEvent.ACTION_UP || kind==MotionEvent.ACTION_CANCEL){
                 touching=false;
                 if(holding){holding=false;actions.endHold();show();}
-                else schedule();
             }
             return true;
         });
@@ -127,10 +126,9 @@ final class VideoControls {
         rateIndex=Math.max(0,Math.min(RATES.length-1,rateIndex+delta));
         actions.rate(RATES[rateIndex]);refreshRate();show();
     }
-    private void schedule(){ui.removeCallbacks(hide);if(enabled && !touching && !scrubbing && !holding)ui.postDelayed(hide,5000);}
-    void show(){if(enabled){row.setVisibility(View.VISIBLE);schedule();}}
+    void show(){if(enabled)row.setVisibility(View.VISIBLE);}
     void enable(boolean value){enabled=value;gestures.setVisibility(value?View.VISIBLE:View.GONE);if(value)show();else suspend();}
-    void suspend(){ui.removeCallbacks(hide);if(holding)actions.endHold();holding=touching=scrubbing=dragging=false;row.setVisibility(View.GONE);}
+    void suspend(){if(holding)actions.endHold();holding=touching=scrubbing=dragging=false;row.setVisibility(View.GONE);}
     void seekAcknowledged(){if(!dragging)scrubbing=false;show();}
     void progress(long time,long total,boolean paused){
         duration=total;play.setPlaying(!paused);

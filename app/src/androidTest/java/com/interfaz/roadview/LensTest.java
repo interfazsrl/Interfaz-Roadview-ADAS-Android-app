@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.view.Surface;
@@ -56,6 +57,16 @@ final class LensTest {
             custom.framed(4,.25f,.75f).save(context,Cc4Input.REAR);
             checkFrame(LensSettings.load(context,Cc4Input.FRONT),2,.625f,.375f);
             checkFrame(LensSettings.load(context,Cc4Input.REAR),4,.25f,.75f);
+            custom.framed(3,.45f,.65f).save(context,Cc4Input.ANDROID);
+            checkFrame(LensSettings.loadPhone(context),1,.5f,.5f);
+            custom.framed(2,.625f,.375f).savePhone(context);
+            LensSettings phone=LensSettings.loadPhone(context);
+            checkFrame(phone,2,.625f,.375f);
+            checkFrame(LensSettings.load(context,Cc4Input.ANDROID),3,.45f,.65f);
+            if(!phone.fullFrame || phone.correction+phone.center+phone.topLeft+phone.topRight
+                    +phone.bottomLeft+phone.bottomRight!=0)throw new AssertionError("Phone lens distortion");
+            ORIGINAL.savePhone(context);
+            checkFrame(LensSettings.loadPhone(context),1,.5f,.5f);
             for(Cc4Input input:Cc4Input.values())if(!input.surround()){
                 LensSettings s=LensSettings.load(context,input);
                 if(s.correction!=0 || s.center!=0 || s.topLeft!=0 || s.topRight!=0 ||
@@ -110,6 +121,22 @@ final class LensTest {
         checkFrame(reset.framed(.2f,0,1),1,.5f,.5f);
         checkFrame(zoomed,2,.5f,.5f);
         checkFrame(ORIGINAL,1,.5f,.5f);
+
+        // Display-space focus maps to the same sensor rectangle in both
+        // PRIVATE and YUV, including a producer crop with non-zero offsets.
+        LensSettings phone=ORIGINAL.framed(2,.625f,.375f);
+        float[][] expected={{.625f,.375f},{.375f,.375f},{.375f,.625f},{.625f,.625f}};
+        for(int i=0;i<4;i++){
+            float x=expected[i][0],y=expected[i][1];
+            checkChart(texture.read(phone,i*90),2,x,y);
+            Rect rect=phone.yuvCrop(new Rect(6,10,W+6,H+10),i*90);
+            if(rect.width()!=W/2 || rect.height()!=H/2 || rect.centerX()!=6+x*W || rect.centerY()!=10+y*H)
+                throw new AssertionError("YUV framing at "+i*90+" degrees: "+rect);
+            Rect bounds=new Rect(5,7,1282,721);
+            Rect edgeCrop=max.yuvCrop(bounds,i*90);
+            if(!bounds.contains(edgeCrop) || ((edgeCrop.left|edgeCrop.right|edgeCrop.top|edgeCrop.bottom)&1)!=0)
+                throw new AssertionError("Invalid chroma alignment "+edgeCrop);
+        }
     }
 
     // Sample the radius in gradient units, measured near the selected corner.

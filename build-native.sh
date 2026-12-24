@@ -9,7 +9,7 @@ case "$abi" in
 esac
 ndk=tooling/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64
 nc=tooling/ncnn-20261020-android-vulkan/$abi
-opencv=tooling/opencv-4.13.0
+opencv=tooling/opencv-4.14.0
 out=app/src/main/jniLibs/$abi
 mkdir -p "$out"
 cp "$opencv/jni/$abi/libopencv_java4.so" "$out/"

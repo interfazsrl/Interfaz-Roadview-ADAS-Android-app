@@ -1,6 +1,6 @@
 # Video controls
 
-Tap the video to show or hide playback controls. The app menu stays visible.
+Tap the video to show or hide playback controls. When the interface has faded out, tap once to bring it back.
 
 ![RoadView 0.4.9 paused with seek handle, play icon and playback speed arrows](images/player-speed-0.4.9.png)
 
@@ -9,7 +9,7 @@ The screenshots show local playback in the Android emulator. Performance counter
 - Drag the large round handle to seek. Its visible diameter is 28 dp and its touch area is 56 dp high.
 - Use the play/pause icon to [start playback](images/player-0.4.9.png) or pause it.
 - At the right end, use the up arrow to increase speed and the down arrow to decrease it. The selected speed appears beside the arrows and is remembered when reopening a video. Steps are 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3 and 4x.
-- The controls hide after five seconds without interaction.
+- In the 0.5.0 preview, the camera and video controls hide after five seconds without interaction. Menus and editors stay open. In **Menu → Display**, turn off **Auto-hide controls** or choose a delay from 1 to 60 seconds. To resize the interface, adjust **Interface size** and tap **Apply**.
 - Double-tap the left or right half to go back or forward five seconds.
 - Hold the left half to rewind; hold the right half to fast-forward. Release to return to the selected playback speed and previous paused/playing state.
 

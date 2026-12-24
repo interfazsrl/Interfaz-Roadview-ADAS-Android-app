@@ -22,16 +22,16 @@ Push-Location $PSScriptRoot
 try {
     $ndk=Join-Path $PSScriptRoot 'tooling\android-ndk-r30\toolchains\llvm\prebuilt\windows-x86_64'
     $nc=Join-Path $PSScriptRoot "tooling\ncnn-20261020-android-vulkan\$Abi"
-    $opencv=Join-Path $PSScriptRoot 'tooling\opencv-4.13.0'
+    $opencv=Join-Path $PSScriptRoot 'tooling\opencv-4.14.0'
     $opencvHashes=@{
-        'arm64-v8a'='d331aac20d0a76981ea652f7df7978e3b82ccc46d5926dc7c394d33c813694ab'
-        'x86_64'='251f79ed3fb71ffc06d4a6da7eff672e683d58d57108ff7bfb701a886a05d987'
+        'arm64-v8a'='b5c79265a2634aee120d78fd0aebf39b53906d12bb9b87fa5e2d61818ca98af7'
+        'x86_64'='672945874e20bdffcf5b0bf88fe6546bf528a54277912feb102a14ab1a4a6cfc'
     }
     $out=Join-Path $PSScriptRoot "app\src\main\jniLibs\$Abi"
     $triple=if($Abi -eq 'arm64-v8a'){'aarch64-linux-android'}else{'x86_64-linux-android'}
     if(-not(Test-Path -LiteralPath "$ndk\bin\clang++.exe")){throw 'Install the verified Windows Android NDK r30 first.'}
     if(!$VerifyOnly){
-        if(-not(Test-Path -LiteralPath "$opencv\jni\$Abi\libopencv_java4.so")){throw 'Run Setup-Native-Windows.ps1 to install OpenCV 4.13.0.'}
+        if(-not(Test-Path -LiteralPath "$opencv\jni\$Abi\libopencv_java4.so")){throw 'Run Setup-Native-Windows.ps1 to install OpenCV 4.14.0.'}
         New-Item -ItemType Directory -Force -Path $out | Out-Null
         Copy-Item -LiteralPath "$opencv\jni\$Abi\libopencv_java4.so" -Destination $out
         Copy-Item -LiteralPath "$ndk\sysroot\usr\lib\$triple\libc++_shared.so" -Destination $out

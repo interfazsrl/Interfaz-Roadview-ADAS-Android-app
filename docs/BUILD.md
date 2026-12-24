@@ -7,7 +7,9 @@ Install Android Studio or its command-line SDK, Android platform 36 and build-to
 .\Build-Windows.ps1 -Lint
 ```
 
-The setup script downloads checksum-verified NDK r30, ncnn 20261020 Android Vulkan and OpenCV 4.13.0 from their public upstream locations. Run setup again when upgrading from 4.10.0. Both native build scripts use the headers and libraries from the same AAR under `tooling/opencv-4.13.0/`. On Windows, `.\build-native.ps1 -VerifyOnly` checks the staged ARM64 OpenCV binary and 16 KB ELF alignment without rebuilding. Use `-Abi x86_64` to check the emulator libraries.
+The setup script downloads checksum-verified NDK r30, ncnn 20261020 Android Vulkan and OpenCV 4.14.0. Run setup again after upgrading OpenCV and rebuild the target architecture before using `-SkipNative`.
+
+Both native build scripts use headers and libraries extracted together under `tooling/opencv-4.14.0/`. The setup script pins the [Maven Central AAR checksum](https://repo.maven.apache.org/maven2/org/opencv/opencv/4.14.0/opencv-4.14.0.aar.sha256). On Windows, `.\build-native.ps1 -VerifyOnly` checks the staged ARM64 OpenCV binary and 16 KB ELF alignment without rebuilding. Use `-Abi x86_64` to check the emulator libraries.
 
 The default build is a debug ARM64 APK at `app/build/outputs/apk/debug/app-debug.apk`. Model assets are included in this repository. No server or proprietary firmware is needed.
 

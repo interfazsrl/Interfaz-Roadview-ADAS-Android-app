@@ -18,7 +18,9 @@ RoadView uses a light interface with white labels on orange selections. On TEYES
 
 In the 0.5.0 preview, **Video** works without camera access. Open **Menu → Privacy** to see how RoadView handles camera frames, videos and saved annotations.
 
-On a TEYES CC4, tap **Camera ▾** to select a source. Start with **Auto**. Use **Zoom** to crop out the camera housing or **Lens** to keep a wider view on 360 cameras. [Camera setup and sharing](docs/CC4-CAMERA.md).
+In the preview, tap **Zoom** on a phone or CC4, then pinch and drag to frame the camera. On a 360 camera, use **Lens**. **Menu → Display** changes the control size and auto-hide delay.
+
+On a TEYES CC4, start with **Camera ▾ → Auto**. If the front preview fails, open **Test & assign cameras** while parked. [Camera setup and local reports](docs/CC4-CAMERA.md).
 
 Models run locally without an account, root or a computer. Physical ARM64 devices can use the CPU or Vulkan on supported GPUs.
 

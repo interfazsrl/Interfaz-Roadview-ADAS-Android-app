@@ -4,6 +4,8 @@ import static com.interfaz.roadview.RoadPalette.*;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
+import android.content.res.Configuration;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -16,6 +18,7 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.*;
 import android.widget.*;
+import java.util.EnumMap;
 import java.util.Locale;
 
 public class RoadView extends Activity implements SurfaceHolder.Callback {
@@ -32,7 +35,10 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private CameraFraming framingEditor;
     private LensSettings framing=LensSettings.ORIGINAL;
     private String activeRoute;
-    private boolean gpu,hidden,capturing;
+    private CameraSetup cameraSetup;
+    // Comparing the surround camera must not erase the ADAS failure that led here.
+    private final EnumMap<Cc4Input,String> frontStatus=new EnumMap<>(Cc4Input.class);
+    private boolean gpu,touching,capturing;
     private LaneEditor editor;
     private CameraCalibration calibration;
     private volatile float referenceX=.5f,horizon=.48f;
@@ -54,7 +60,60 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private TextView camera,clips,mode,compute,stats,note,lens;
     private View shutter;
     private VideoControls player;
+    private boolean editing(){return editor!=null || calibration!=null || framingEditor!=null;}
+    private boolean canHideHud(){
+        return foreground && hasWindowFocus() && !editing() && !touching && prefs.getBoolean("hudAutoHide",true);
+    }
+    private final Runnable hideHud=()->{
+        if(canHideHud())hud.setVisibility(View.INVISIBLE);
+    };
+    private void scheduleHud(){
+        hud.removeCallbacks(hideHud);
+        if(!canHideHud())return;
+        int seconds=Math.max(1,Math.min(60,prefs.getInt("hudSeconds",5)));
+        hud.postDelayed(hideHud,seconds*1000L);
+    }
+    private void wakeHud(){
+        if(editing())return;
+        hud.setVisibility(View.VISIBLE);
+        player.show();
+        scheduleHud();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        int action=event.getActionMasked();
+        boolean reveal=action==MotionEvent.ACTION_DOWN && !editing() && hud.getVisibility()!=View.VISIBLE;
+        if(action==MotionEvent.ACTION_DOWN){
+            touching=true;
+            hud.removeCallbacks(hideHud);
+        }
+        // Hit-test before revealing the buttons. Android keeps the same target
+        // through UP, so a wake tap cannot activate a hidden button or seek bar.
+        boolean handled=super.dispatchTouchEvent(event);
+        if(reveal)wakeHud();
+        if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL){
+            touching=false;
+            scheduleHud();
+        }
+        return handled || reveal;
+    }
     private SharedPreferences prefs;
+    private int scaleLimit;
+    int scaleLimit(){return scaleLimit;}
+    @Override protected void attachBaseContext(Context base){
+        // Restrict density overrides to this activity. Keep camera buffers,
+        // frame coordinates and Android's own display settings untouched.
+        android.util.DisplayMetrics dm=base.getResources().getDisplayMetrics();
+        int longSide=Math.max(dm.widthPixels,dm.heightPixels),shortSide=Math.min(dm.widthPixels,dm.heightPixels);
+        float fit=Math.min(longSide/570f,shortSide/280f)/dm.density;
+        scaleLimit=Math.max(100,Math.min(160,5*(int)(fit*20)));
+        int percent=Math.min(scaleLimit,Math.max(65,base.getSharedPreferences("settings",0).getInt("uiScale",100)));
+        if(percent!=100){
+            Configuration override=new Configuration();
+            override.densityDpi=Math.round(dm.densityDpi*percent/100f);
+            base=base.createConfigurationContext(override);
+        }
+        super.attachBaseContext(base);
+    }
     private float aspect=16f/9;
     private volatile float viewport=16f/9;
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -133,7 +192,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         note=label("",15,INK,true);note.setSingleLine(false);
         note.setPadding(dp(20),dp(12),dp(20),dp(12));note.setBackground(pill(FLOATING,RULE,16));
         FrameLayout.LayoutParams center=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER);
-        center.leftMargin=center.rightMargin=dp(28);hud.addView(note,center);
+        // Keep signal-loss and permission messages readable over an empty preview.
+        center.leftMargin=center.rightMargin=dp(28);root.addView(note,center);
         LinearLayout sources=panel(Gravity.BOTTOM|Gravity.START,16,14);
         camera=action("Camera",v->{
             if(!permission()){
@@ -237,9 +297,9 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     }
     private void closeEditor(int token,boolean resume){
         if(editor==null || editor.busy())return;
-        root.removeView(editor);editor=null;hidden=false;hud.setVisibility(View.VISIBLE);
+        root.removeView(editor);editor=null;
         clearEditorBack();
-        player.show();
+        wakeHud();
         if(token!=generation || video==null){restart();return;}
         if(resume)worker.post(()->{
             if(token==generation && source instanceof ClipSource)((ClipSource)source).toggle();
@@ -286,7 +346,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private void refresh(){
         active(camera,video==null && permission());active(clips,video!=null);
         if(useSystemBars)camera.setText((video!=null || input==Cc4Input.AUTO?"Camera":input.label)+"  \u25be");
-        lens.setVisibility(useSystemBars && video==null && permission()?View.VISIBLE:View.GONE);
+        lens.setVisibility(video==null && permission()?View.VISIBLE:View.GONE);
         lens.setText(input.surround()?"Lens":"Zoom");
         lens.setContentDescription(input.surround()?"Fisheye correction":"Zoom and pan");
         mode.setText(MODE[profile]+"  \u21bb");
@@ -295,18 +355,19 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         stats.setText(video==null && !permission()?"Ready":"Starting");
     }
     private void adjustLens(){
-        if(!useSystemBars || video!=null || framingEditor!=null)return;
+        if(!permission() || video!=null || framingEditor!=null)return;
         hud.setVisibility(View.INVISIBLE);
         framingEditor=new CameraFraming(this,preview,input.surround(),framing,this::applyFraming,this::finishFraming);
         root.addView(framingEditor,new FrameLayout.LayoutParams(-1,-1));
         watchEditorBack();
     }
     private void finishFraming(LensSettings saved){
-        if(saved==null)applyFraming(LensSettings.load(this,input));
-        else saved.save(this,input);
+        if(saved==null)applyFraming(useSystemBars?LensSettings.load(this,input):LensSettings.loadPhone(this));
+        else if(useSystemBars)saved.save(this,input);
+        else saved.savePhone(this);
         root.removeView(framingEditor);framingEditor=null;
         clearEditorBack();
-        hud.setVisibility(View.VISIBLE);
+        wakeHud();
     }
     private void applyFraming(LensSettings next){
         boolean resize=next.fullFrame!=framing.fullFrame;
@@ -339,6 +400,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         TextView done=action("Close",v->picker.dismiss());done.setTextColor(ACTION_TEXT);
         header.addView(done);body.addView(header);
         long cockpit=Cc4Input.cockpitVersion(this);
+        CameraAssignments mapping=new CameraAssignments(this);
         Cc4Input[][] rows={{Cc4Input.AUTO,Cc4Input.ANDROID},{Cc4Input.SHARED},
                 {Cc4Input.FRONT,Cc4Input.REAR},{Cc4Input.AVM_FRONT,Cc4Input.AVM_REAR},{Cc4Input.LEFT,Cc4Input.RIGHT}};
         for(Cc4Input[] row:rows){
@@ -351,6 +413,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             LinearLayout choices=new LinearLayout(this);
             for(Cc4Input item:row){
                 String caption=item.label;
+                if(item.channel>=0)caption+="  \u00b7  "+mapping.resolve(item);
                 if(item==Cc4Input.AUTO && video==null && input==item && activeRoute!=null)
                     caption+="  \u00b7  "+activeRoute;
                 TextView button=action(caption,v->{picker.dismiss();selectCamera(item);});
@@ -365,8 +428,30 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             }
             body.addView(choices);
         }
+        TextView setup=action("Test & assign cameras",v->{
+            picker.dismiss();
+            openCameraSetup();
+        });
+        setup.setBackground(pill(PEACH,0,12));setup.setTextColor(ACTION_TEXT);
+        LinearLayout.LayoutParams setupSize=new LinearLayout.LayoutParams(-1,dp(48));
+        setupSize.setMargins(dp(3),dp(10),dp(3),0);
+        body.addView(setup,setupSize);
         picker.setContentView(Cc4Layout.wrap(outer));
         Cc4Layout.showSystemBars(window);picker.show();window.setLayout(-1,-1);
+    }
+    void openCameraSetup(){
+        if(cameraSetup!=null || !useSystemBars || !permission())return;
+        // A test owns the preview until the user leaves this dialog.
+        stop();
+        shutter.setVisibility(View.VISIBLE);
+        CameraSetup setup=new CameraSetup(this,String.join("\n",frontStatus.values()));
+        cameraSetup=setup;
+        setup.setOnDismissListener(ignored->{
+            if(cameraSetup!=setup)return;
+            cameraSetup=null;
+            loadCalibration();refresh();restart();
+        });
+        setup.show();
     }
     private void selectCamera(Cc4Input next){
         input=next;
@@ -378,7 +463,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         return useSystemBars && video==null && input.channel>=0?key+".dvr"+input.channel:key;
     }
     private void loadCalibration(){
-        framing=useSystemBars && video==null?LensSettings.load(this,input):LensSettings.ORIGINAL;
+        framing=video!=null?LensSettings.ORIGINAL:useSystemBars?LensSettings.load(this,input):LensSettings.loadPhone(this);
         projectCalibration();
         if(root!=null)fit(aspect);
     }
@@ -394,7 +479,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         hud.setVisibility(View.INVISIBLE);
         Runnable finish=()->{
             root.removeView(calibration);calibration=null;cancelCalibration=null;clearEditorBack();
-            hidden=false;hud.setVisibility(View.VISIBLE);player.show();
+            wakeHud();
         };
         cancelCalibration=()->{referenceX=oldX;horizon=oldY;finish.run();};
         calibration=new CameraCalibration(this,preview,referenceX,horizon,
@@ -419,7 +504,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     }
     private void message(String msg){
         note.setVisibility(msg==null?View.GONE:View.VISIBLE);
-        if(msg!=null){note.setText(msg);hidden=false;if(framingEditor==null)hud.setVisibility(View.VISIBLE);}
+        if(msg!=null)note.setText(msg);
     }
     private static String stamp(long ms){return String.format(Locale.US,"%d:%02d",ms/60000,(ms/1000)%60);}
     private boolean useSystemBars;
@@ -464,13 +549,23 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     @Override public void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putParcelable("clip",video);b.putLong("time",position);b.putBoolean("paused",paused);
     }
-    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)applyWindowMode();}
-    @Override protected void onResume(){super.onResume();foreground=true;refresh();restart();player.show();}
-    @Override protected void onPause(){
-        if(framingEditor!=null)finishFraming(null);
-        foreground=false;player.suspend();stop();super.onPause();
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(focus)applyWindowMode();
+        if(hud==null)return;
+        if(focus)wakeHud();
+        else hud.removeCallbacks(hideHud);
     }
-    @Override protected void onDestroy(){clearEditorBack();stop();thread.quitSafely();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();foreground=true;refresh();restart();wakeHud();}
+    @Override protected void onPause(){
+        if(cameraSetup!=null)cameraSetup.pauseScan();
+        if(framingEditor!=null)finishFraming(null);
+        foreground=false;touching=false;hud.removeCallbacks(hideHud);player.suspend();stop();super.onPause();
+    }
+    @Override protected void onDestroy(){
+        if(cameraSetup!=null){cameraSetup.setOnDismissListener(null);cameraSetup.dismiss();cameraSetup=null;}
+        clearEditorBack();stop();thread.quitSafely();super.onDestroy();
+    }
     @Override public void surfaceCreated(SurfaceHolder h){ready=true;restart();}
     @Override public void surfaceDestroyed(SurfaceHolder h){ready=false;stop();}
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int w,int h){}
@@ -511,7 +606,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     }
     private void restart(){
         stop();
-        if(!ready || !foreground || editor!=null)return;
+        if(!ready || !foreground || editor!=null || cameraSetup!=null)return;
         if(video==null && !permission()){
             message("Tap Camera for a live view or Video to open a file.\nFrames are processed on this device.");
             return;
@@ -553,9 +648,14 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         Output(int token,Surface target){this.token=token;this.surface=target;}
         void post(Runnable r){runOnUiThread(()->{if(token==generation)r.run();});}
         @Override public void cameraInterrupted(String reason){post(()->{
-            if(useSystemBars)shutter.setVisibility(View.VISIBLE);
+            if(useSystemBars){
+                shutter.setVisibility(View.VISIBLE);
+                if(!"Camera interrupted".equals(reason))activeRoute=null;
+                stats.setText("Waiting for camera");
+            }
             message(reason);
         });}
+        @Override public void cameraDetails(Cc4Input position,String summary){post(()->frontStatus.put(position,summary));}
         @Override public void status(String text){post(()->{
             if(text==null)shutter.setVisibility(View.GONE);
             message(text);

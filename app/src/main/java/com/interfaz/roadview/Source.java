@@ -10,6 +10,7 @@ interface Source extends AutoCloseable {
         int texture(ByteBuffer rgba, int width, int height, int rotation, long timeMs);
         void status(String text);
         default void cameraRoute(String name){}
+        default void cameraDetails(Cc4Input position,String summary){}
         default void cameraInterrupted(String reason){status(reason);}
         void progress(long positionMs,long durationMs,boolean paused);
     }
