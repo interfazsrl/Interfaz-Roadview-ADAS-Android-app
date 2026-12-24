@@ -4,7 +4,7 @@
 
 RoadView draws tracked vehicles, pedestrians, road boundaries and selected traffic signs over an Android camera or a local video. Lane Lab is its Windows companion for preparing and evaluating lane-training candidates from driving recordings.
 
-**RoadView 0.4.9 for Android and Lane Lab 1.3 for Windows** are available under **Releases**, along with SHA-256 checksums.
+**RoadView 0.4.12 for Android and Lane Lab 1.3 for Windows** are available under **Releases**, along with SHA-256 checksums.
 
 RoadView uses a light interface with white labels on orange selections. On TEYES CC4 and CC4 Pro, the controls stay below the system bar. Phones keep the full-screen layout.
 
@@ -12,9 +12,11 @@ RoadView uses a light interface with white labels on orange selections. On TEYES
 
 ## Android
 
-1. Download `Interfaz-RoadView-0.4.9-arm64.apk` from the latest release.
+1. Download `Interfaz-RoadView-0.4.12-arm64.apk` from the latest release.
 2. Install it on an ARM64 Android 10 or newer device and allow camera access.
 3. Choose **Camera** or **Video**. Open the hamburger menu for detection, lane, calibration, performance and sign settings.
+
+On a TEYES CC4, tap **Camera ▾** to select a source. Start with **Auto**. Use **Zoom** to crop out the camera housing or **Lens** to keep a wider view on 360 cameras. [Camera setup and sharing](docs/CC4-CAMERA.md).
 
 Models run locally without an account, root or a computer. Physical ARM64 devices can use the CPU or Vulkan on supported GPUs.
 
