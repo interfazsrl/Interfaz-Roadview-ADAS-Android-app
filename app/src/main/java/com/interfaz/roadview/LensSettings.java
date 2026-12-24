@@ -59,32 +59,56 @@ final class LensSettings {
         return new Rect(left,top,left+w,top+h);
     }
     static LensSettings loadPhone(Context context){
-        return ORIGINAL.readCrop(context.getSharedPreferences("settings",0),PHONE);
+        return loadPhone(context,PhoneCameras.selected(context));
+    }
+    private static String phoneKey(String id){
+        return id==null?PHONE:"framing"+PhoneCameras.suffix(id);
+    }
+    static LensSettings loadPhone(Context context,String id){
+        return read(context,phoneKey(id),false);
     }
     void savePhone(Context context){
-        saveCrop(context.getSharedPreferences("settings",0).edit(),PHONE);
+        savePhone(context,PhoneCameras.selected(context));
+    }
+    void savePhone(Context context,String id){
+        write(context,phoneKey(id));
+    }
+    // Keep existing calibration and framing keys for the six original inputs.
+    // A remapped position follows the optics of its physical source.
+    private static String channelKey(int channel){
+        if(!Cc4Dvr.selectable(channel))throw new IllegalArgumentException("Invalid DVR input");
+        for(Cc4Input role:CameraAssignments.ROLES)if(role.channel==channel)return role.lensKey();
+        return "fisheye.dvr."+channel;
+    }
+    static LensSettings loadChannel(Context context,int channel){
+        return read(context,channelKey(channel),channel>=0 && channel<=3);
+    }
+    void saveChannel(Context context,int channel){
+        write(context,channelKey(channel));
+    }
+    private static int channel(Context context,Cc4Input input){
+        return CameraAssignments.read(context).getOrDefault(input,input.channel);
     }
     static LensSettings load(Context context,Cc4Input input){
-        SharedPreferences p=context.getSharedPreferences("settings",0);
-        String k=input.lensKey();
-        int strength=p.getInt(k,85);
-        LensSettings s=input.surround()?new LensSettings(strength,p.getInt(k+".center",strength==0?0:35),
-            p.getInt(k+".tl",0),p.getInt(k+".tr",0),p.getInt(k+".bl",0),p.getInt(k+".br",0),
-            p.getBoolean(k+".full",true)):ORIGINAL;
-        return s.readCrop(p,k);
-    }
-    private LensSettings readCrop(SharedPreferences p,String k){
-        return framed(p.getFloat(k+".zoom",1),p.getFloat(k+".x",.5f),p.getFloat(k+".y",.5f));
+        return input.channel>=0?loadChannel(context,channel(context,input)):read(context,input.lensKey(),false);
     }
     void save(Context context,Cc4Input input){
-        String k=input.lensKey();
-        SharedPreferences.Editor ed=context.getSharedPreferences("settings",0).edit();
-        if(input.surround())ed.putInt(k,correction).putInt(k+".center",center)
-            .putInt(k+".tl",topLeft).putInt(k+".tr",topRight)
-            .putInt(k+".bl",bottomLeft).putInt(k+".br",bottomRight).putBoolean(k+".full",fullFrame);
-        saveCrop(ed,k);
+        if(input.channel>=0)saveChannel(context,channel(context,input));
+        else write(context,input.lensKey());
     }
-    private void saveCrop(SharedPreferences.Editor ed,String k){
-        ed.putFloat(k+".zoom",zoom).putFloat(k+".x",focusX).putFloat(k+".y",focusY).apply();
+    private static LensSettings read(Context context,String k,boolean surround){
+        SharedPreferences p=context.getSharedPreferences("settings",0);
+        int strength=p.getInt(k,surround?85:0);
+        LensSettings s=new LensSettings(strength,p.getInt(k+".center",strength==0?0:35),
+            p.getInt(k+".tl",0),p.getInt(k+".tr",0),p.getInt(k+".bl",0),p.getInt(k+".br",0),
+            p.getBoolean(k+".full",true));
+        return s.framed(p.getFloat(k+".zoom",1),p.getFloat(k+".x",.5f),p.getFloat(k+".y",.5f));
+    }
+    private void write(Context context,String k){
+        SharedPreferences.Editor ed=context.getSharedPreferences("settings",0).edit();
+        ed.putInt(k,correction).putInt(k+".center",center)
+            .putInt(k+".tl",topLeft).putInt(k+".tr",topRight)
+            .putInt(k+".bl",bottomLeft).putInt(k+".br",bottomRight).putBoolean(k+".full",fullFrame)
+            .putFloat(k+".zoom",zoom).putFloat(k+".x",focusX).putFloat(k+".y",focusY).apply();
     }
 }

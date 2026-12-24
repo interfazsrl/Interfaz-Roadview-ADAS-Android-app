@@ -41,7 +41,10 @@ final class Cc4Dvr implements AutoCloseable, ServiceConnection {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final int key=ThreadLocalRandom.current().nextInt(1,Integer.MAX_VALUE);
     private final AtomicBoolean bound=new AtomicBoolean();
-    private final Runnable timeout=()->fail("DVR preview timed out.");
+    private final Runnable timeout=()->{
+        Cc4Dvr owner=OWNER.get();
+        fail(owner!=null && owner!=this?"DVR preview in use.":"DVR preview timed out.");
+    };
     private final Runnable acquire=this::acquirePreview;
     private final Runnable releaseBinding=this::unbind;
     private final IBinder.DeathRecipient died=()->error("DVR service disconnected.");
@@ -89,9 +92,8 @@ final class Cc4Dvr implements AutoCloseable, ServiceConnection {
     private void acquirePreview(){
         if(closed)return;
         if(OWNER.compareAndSet(null,this)){RPC.execute(this::bind);return;}
-        Cc4Dvr other=OWNER.get();
-        if(other!=null && !other.closed){fail("DVR preview in use.");return;}
-        // A rapid channel change can precede the previous client's stop reply.
+        // A rapid channel change can precede the previous client's close()
+        // as well as its stop reply. Never take ownership from a live client.
         // Wait within our original deadline, without queuing more Binder calls.
         capture.postDelayed(acquire,60);
     }

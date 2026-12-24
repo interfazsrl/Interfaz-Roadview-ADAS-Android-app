@@ -17,9 +17,14 @@ final class LayerPanel extends Dialog {
     private static final int OPTIONAL=1024|8192|16384|32768;
     private final RoadView host;
     private final IntConsumer update;
-    private static final int DISPLAY=5,PRIVACY=6;
-    private final TextView[] directionTabs=new TextView[3],sectionTabs=new TextView[PRIVACY+1];
-    private final LinearLayout[] sections=new LinearLayout[PRIVACY+1];
+    private static final int CAMERA=5,DISPLAY=6,PRIVACY=7,ABOUT=8;
+    private static final String[] NAMES={"Detections","Lanes","Calibration","Performance","Signs",
+            "Camera setup","User interface","Privacy","About"};
+    private final TextView[] directionTabs=new TextView[3],sectionTabs=new TextView[NAMES.length];
+    private final LinearLayout[] sections=new LinearLayout[NAMES.length];
+    private final TextView title;
+    private final FrameLayout content;
+    private CameraSetup camera;
     private Switch unknown,crossing,still,profile;
     private ScrollView scroll;
     private int bits;
@@ -32,62 +37,77 @@ final class LayerPanel extends Dialog {
         window.setBackgroundDrawable(new ColorDrawable(0x66000000));
         FrameLayout outer=new FrameLayout(host);
         outer.setOnClickListener(v->dismiss());
-        LinearLayout sheet=stack(true);sheet.setClickable(true);sheet.setElevation(dp(10));
-        sheet.setPadding(dp(18),dp(12),dp(18),dp(12));sheet.setBackground(shape(SHEET,22));
-        FrameLayout.LayoutParams panel=new FrameLayout.LayoutParams(
-            Math.min(dp(720),host.getResources().getDisplayMetrics().widthPixels-dp(24)),
-            Math.min(dp(540),host.getResources().getDisplayMetrics().heightPixels-dp(24)),Gravity.CENTER);
-        outer.addView(sheet,panel);
-        if(!host.usesSystemBars())outer.setOnApplyWindowInsetsListener((v,insets)->{
-            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
-                insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            return insets;
-        });
-        outer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            int w=Math.max(dp(160),Math.min(dp(720),r-l-v.getPaddingLeft()-v.getPaddingRight()-dp(24)));
-            int h=Math.max(dp(160),Math.min(dp(540),b-t-v.getPaddingTop()-v.getPaddingBottom()-dp(24)));
-            FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)sheet.getLayoutParams();
-            if(p.width!=w || p.height!=h){p.width=w;p.height=h;sheet.setLayoutParams(p);}
-        });
-        LinearLayout header=stack(false),identity=stack(true);
-        identity.addView(text("RoadView",19,INK));
-        identity.addView(text(host.versionLabel(),12,MUTED));
-        header.addView(identity,new LinearLayout.LayoutParams(0,dp(52),1));
-        TextView display=sectionTabs[DISPLAY]=text("Display",14,ACTION_TEXT);
-        display.setGravity(Gravity.CENTER);
-        display.setOnClickListener(v->section(DISPLAY));
-        header.addView(display,dp(88),dp(48));
-        TextView privacy=sectionTabs[PRIVACY]=text("Privacy",14,ACTION_TEXT);
-        privacy.setGravity(Gravity.CENTER);
-        privacy.setOnClickListener(v->section(PRIVACY));
-        LinearLayout.LayoutParams privacyBounds=new LinearLayout.LayoutParams(dp(88),dp(48));
-        privacyBounds.rightMargin=dp(8);
-        header.addView(privacy,privacyBounds);
-        TextView done=text("Done",15,ACTION_TEXT);done.setGravity(Gravity.CENTER);
-        done.setBackground(shape(PEACH,12));done.setOnClickListener(v->dismiss());
-        header.addView(done,dp(76),dp(48));sheet.addView(header,-1,-2);
-        LinearLayout navigation=stack(false);
-        navigation.setBackground(shape(WELL,12));navigation.setPadding(dp(3),dp(3),dp(3),dp(3));
-        String[] names={"Detections","Lanes","Calibration","Performance","Signs"};
-        for(int i=0;i<names.length;i++){
-            final int index=i;
-            TextView tab=sectionTabs[i]=text(names[i],13,INK);tab.setGravity(Gravity.CENTER);
-            tab.setContentDescription(names[i]+" settings");
-            tab.setOnClickListener(v->section(index));
-            navigation.addView(tab,new LinearLayout.LayoutParams(0,dp(48),1));
+        LinearLayout sheet=stack(false);
+        sheet.setClickable(true);sheet.setBackground(shape(SHEET,18));sheet.setClipToOutline(true);
+        int margin=dp(host.usesSystemBars()?10:6);
+        FrameLayout.LayoutParams panel=new FrameLayout.LayoutParams(-1,-1);
+        panel.setMargins(margin,margin,margin,margin);outer.addView(sheet,panel);
+        if(!host.usesSystemBars()){
+            // Only account for visible bars. Stable insets include a hidden status bar.
+            if(android.os.Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false);
+            outer.setOnApplyWindowInsetsListener((v,insets)->{
+                Insets edges=android.os.Build.VERSION.SDK_INT>=30
+                        ?insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout())
+                        :insets.getSystemWindowInsets();
+                v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
+                return insets;
+            });
         }
-        sheet.addView(navigation,-1,-2);
+
+        LinearLayout side=stack(true);
+        side.setBackgroundColor(0xfff8f6f4);
+        sheet.addView(side,dp(160),-1);
+        sheet.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int width=r-l;
+            int sidebar=Math.min(Math.round(width*.38f),Math.max(dp(148),Math.min(dp(224),Math.round(width*.26f))));
+            ViewGroup.LayoutParams p=side.getLayoutParams();
+            if(p.width!=sidebar){p.width=sidebar;side.setLayoutParams(p);}
+        });
+        LinearLayout identity=stack(false);
+        identity.setPadding(dp(14),0,dp(6),0);
+        identity.addView(logo(),dp(32),dp(32));
+        TextView brand=text("RoadView",16,INK);brand.setPadding(dp(8),0,0,0);
+        identity.addView(brand,-2,-2);
+        side.addView(identity,-1,dp(56));
+        ScrollView navScroll=new ScrollView(host);
+        navScroll.setScrollbarFadingEnabled(false);
+        LinearLayout navigation=stack(true);
+        navigation.setPadding(dp(8),0,dp(8),dp(8));
+        navScroll.addView(navigation,-1,-2);
+        side.addView(navScroll,new LinearLayout.LayoutParams(-1,0,1));
+        for(int i=0;i<NAMES.length;i++){
+            final int index=i;
+            TextView tab=sectionTabs[i]=text(NAMES[i],15,INK);
+            tab.setPadding(dp(12),dp(8),dp(6),dp(8));tab.setMinHeight(dp(48));
+            tab.setContentDescription(NAMES[i]+" settings");
+            tab.setOnClickListener(v->section(index));
+            navigation.addView(tab,-1,-2);
+        }
+        LinearLayout right=stack(true);
+        right.setPadding(dp(14),0,dp(14),dp(4));
+        sheet.addView(right,new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout header=stack(false);
+        title=text("",19,INK);title.setAccessibilityHeading(true);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView done=text("Done",15,INK);done.setGravity(Gravity.CENTER);
+        buttonLabel(done,true);done.setBackground(shape(ACCENT,12));done.setOnClickListener(v->dismiss());
+        header.addView(done,dp(86),dp(44));right.addView(header,-1,dp(56));
+        View rule=new View(host);rule.setBackgroundColor(RULE);right.addView(rule,-1,1);
+        content=new FrameLayout(host);
+        right.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         scroll=new ScrollView(host);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(true);
         LinearLayout body=stack(true);body.setGravity(Gravity.TOP);
         for(int i=0;i<sections.length;i++){
+            if(i==CAMERA)continue;
             sections[i]=stack(true);sections[i].setPadding(0,dp(8),0,dp(12));
             sections[i].setGravity(Gravity.TOP);body.addView(sections[i],-1,-2);
         }
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
-        sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        content.addView(scroll,-1,-1);
         detections(sections[0]);lanes(sections[1]);calibration(sections[2]);performance(sections[3]);signs(sections[4]);
         display(sections[DISPLAY]);
         privacy(sections[PRIVACY]);
+        about(sections[ABOUT]);
         setContentView(host.usesSystemBars() ? Cc4Layout.wrap(outer) : outer);
         markDirection(mode());section(0);
     }
@@ -100,12 +120,56 @@ final class LayerPanel extends Dialog {
             else w.getDecorView().setSystemUiVisibility(host.getWindow().getDecorView().getSystemUiVisibility());
         }
     }
+    void openCameraSection(){section(CAMERA);}
+    void pauseCamera(){if(camera!=null)camera.pauseScan();}
+    void resumeCamera(){if(camera!=null)camera.resumePreview();}
+    private void closeCamera(){
+        if(camera==null)return;
+        CameraSetup old=camera;camera=null;
+        old.close();content.removeView(old);
+    }
+    @Override public void dismiss(){
+        closeCamera();
+        super.dismiss();
+    }
     private void section(int current){
+        if(current!=CAMERA)closeCamera();
+        title.setText(NAMES[current]);
         for(int i=0;i<sections.length;i++){
-            sections[i].setVisibility(i==current?View.VISIBLE:View.GONE);
+            if(i!=CAMERA)sections[i].setVisibility(i==current?View.VISIBLE:View.GONE);
             decorate(sectionTabs[i],i==current);
         }
+        TextView tab=sectionTabs[current];
+        tab.post(()->{
+            if(tab.isSelected())tab.requestRectangleOnScreen(new Rect(0,0,tab.getWidth(),tab.getHeight()),true);
+        });
+        scroll.setVisibility(current==CAMERA?View.GONE:View.VISIBLE);
+        if(current==CAMERA && camera==null){
+            camera=new CameraSetup(host);
+            content.addView(camera,-1,-1);
+        }
         scroll.post(()->scroll.scrollTo(0,0));
+    }
+    private ImageView logo(){
+        ImageView mark=new ImageView(host);
+        mark.setImageResource(R.drawable.interfaz_icon);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        mark.setPadding(dp(5),dp(5),dp(5),dp(5));
+        mark.setBackground(shape(Color.BLACK,40));mark.setClipToOutline(true);
+        return mark;
+    }
+    private void about(LinearLayout body){
+        LinearLayout info=stack(false);
+        info.setPadding(dp(6),dp(18),dp(6),dp(18));
+        info.addView(logo(),dp(56),dp(56));
+        LinearLayout details=stack(true);
+        details.setPadding(dp(16),0,0,0);
+        details.addView(text("Interfaz RoadView",20,INK));
+        details.addView(text(host.versionLabel(),15,MUTED));
+        info.addView(details);
+        body.addView(info,-1,-2);
+        TextView credit=text("Created by INTERFAZ SRL",15,INK);
+        credit.setPadding(dp(6),dp(6),dp(6),dp(6));body.addView(credit,-1,-2);
     }
     // The same plain text is used to prepare the public policy page. No web view or network access.
     private void privacy(LinearLayout body){
@@ -234,18 +298,19 @@ final class LayerPanel extends Dialog {
     private void display(LinearLayout body){
         android.content.SharedPreferences prefs=host.getSharedPreferences("settings",0);
         heading(body,"INTERFACE SIZE");
-        int initial=Math.max(65,Math.min(host.scaleLimit(),prefs.getInt("uiScale",100)));
+        int recommended=Math.min(host.scaleLimit(),host.defaultScale());
+        int initial=Math.max(65,Math.min(host.scaleLimit(),prefs.getInt("uiScale",recommended)));
         TextView scale=text(initial+"%",16,INK);
         LinearLayout sizing=stack(false);
-        sizing.addView(scale,dp(64),dp(50));
+        sizing.addView(scale,dp(52),dp(50));
         SeekBar size=new SeekBar(host);
         size.setContentDescription("Interface size");
         size.setMax((host.scaleLimit()-65)/5);size.setProgress((initial-65)/5);
         size.setProgressDrawable(host.getDrawable(R.drawable.road_track));
         sizing.addView(size,new LinearLayout.LayoutParams(0,dp(50),1));
         TextView reset=text("Reset",14,ACTION_TEXT);reset.setGravity(Gravity.CENTER);
-        reset.setOnClickListener(v->size.setProgress(7));
-        sizing.addView(reset,dp(76),dp(48));
+        reset.setOnClickListener(v->size.setProgress((recommended-65)/5));
+        sizing.addView(reset,dp(62),dp(48));
         TextView apply=text("Apply",14,INK);apply.setGravity(Gravity.CENTER);
         apply.setBackground(shape(ACCENT,12));buttonLabel(apply,true);
         apply.setOnClickListener(v->{
@@ -254,7 +319,7 @@ final class LayerPanel extends Dialog {
             prefs.edit().putInt("uiScale",percent).apply();
             dismiss();host.recreate();
         });
-        sizing.addView(apply,dp(84),dp(48));
+        sizing.addView(apply,dp(72),dp(48));
         body.addView(sizing,-1,-2);
         size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int progress,boolean user){
@@ -265,7 +330,7 @@ final class LayerPanel extends Dialog {
             public void onStopTrackingTouch(SeekBar s){}
         });
         apply.setAlpha(.45f);apply.setEnabled(false);
-        heading(body,"CONTROLS");
+        heading(body,"AUTO-HIDE");
         Switch hide=new Switch(host);hide.setText("Auto-hide controls");styleSwitch(hide);
         hide.setTextSize(15);hide.setTextColor(INK);hide.setChecked(prefs.getBoolean("hudAutoHide",true));
         body.addView(hide,-1,dp(48));
@@ -294,6 +359,23 @@ final class LayerPanel extends Dialog {
             timing.setVisibility(on?View.VISIBLE:View.GONE);
         });
         body.addView(timing,-1,-2);
+        heading(body,"VISIBLE CONTROLS");
+        visibility(body,"RoadView name and logo","uiBrand");
+        visibility(body,"Performance statistics","uiStats");
+        visibility(body,"Camera and video controls","uiSources");
+        visibility(body,"Performance controls","uiPerformance");
+    }
+    private void visibility(LinearLayout body,String name,String key){
+        android.content.SharedPreferences prefs=host.getSharedPreferences("settings",0);
+        Switch sw=new Switch(host);
+        sw.setText(name);sw.setTextSize(15);sw.setTextColor(INK);sw.setMinHeight(dp(48));
+        sw.setSwitchPadding(dp(12));styleSwitch(sw);
+        sw.setChecked(prefs.getBoolean(key,true));
+        sw.setOnCheckedChangeListener((v,on)->{
+            prefs.edit().putBoolean(key,on).apply();
+            host.applyHudPreferences();
+        });
+        body.addView(sw,-1,-2);
     }
     private void performance(LinearLayout body){
         heading(body,"DETECTION PROFILE");

@@ -49,8 +49,14 @@ final class LensTest {
                         || s.bottomLeft!=40+i || s.bottomRight!=50+i || s.fullFrame!=(i%2==0))
                     throw new AssertionError("Independent settings lost for "+cameras[i]);
             }
-            // Framing is independent across ADAS channels. Even a saved 360
-            // profile must never turn on lens correction for either one.
+            // Untouched inputs keep their old defaults. A deliberate optical
+            // adjustment is now supported for every source.
+            for(Cc4Input input:Cc4Input.values())if(!input.surround()){
+                LensSettings s=LensSettings.load(context,input);
+                if(s.correction!=0 || s.center!=0 || s.topLeft!=0 || s.topRight!=0 ||
+                        s.bottomLeft!=0 || s.bottomRight!=0)
+                    throw new AssertionError("Unexpected initial lens transform on "+input);
+            }
             LensSettings custom=new LensSettings(90,60,10,20,30,40);
             custom.framed(2,.625f,.375f).save(context,Cc4Input.FRONT);
             checkFrame(LensSettings.load(context,Cc4Input.REAR),1,.5f,.5f);
@@ -63,17 +69,34 @@ final class LensTest {
             LensSettings phone=LensSettings.loadPhone(context);
             checkFrame(phone,2,.625f,.375f);
             checkFrame(LensSettings.load(context,Cc4Input.ANDROID),3,.45f,.65f);
-            if(!phone.fullFrame || phone.correction+phone.center+phone.topLeft+phone.topRight
-                    +phone.bottomLeft+phone.bottomRight!=0)throw new AssertionError("Phone lens distortion");
+            if(!phone.fullFrame || phone.correction!=90 || phone.center!=60 || phone.topLeft!=10
+                    || phone.topRight!=20 || phone.bottomLeft!=30 || phone.bottomRight!=40)
+                throw new AssertionError("Phone Auto optics");
+            LensSettings local=new LensSettings(72,40,3,7,9,13,false).framed(3,.45f,.65f);
+            local.savePhone(context,"0");
+            LensSettings explicit=LensSettings.loadPhone(context,"0");
+            checkFrame(explicit,3,.45f,.65f);
+            if(explicit.fullFrame || explicit.correction!=72 || explicit.bottomLeft!=9
+                    || LensSettings.loadPhone(context,"1").correction!=0 || PhoneCameras.selected(context)!=null)
+                throw new AssertionError("Explicit phone optics affected a different input");
             ORIGINAL.savePhone(context);
             checkFrame(LensSettings.loadPhone(context),1,.5f,.5f);
-            for(Cc4Input input:Cc4Input.values())if(!input.surround()){
-                LensSettings s=LensSettings.load(context,input);
-                if(s.correction!=0 || s.center!=0 || s.topLeft!=0 || s.topRight!=0 ||
-                        s.bottomLeft!=0 || s.bottomRight!=0)
-                    throw new AssertionError("Unexpected lens transform on "+input);
-            }
-        }finally{app.deleteSharedPreferences(file);}
+            if(LensSettings.loadChannel(context,5).correction!=90)
+                throw new AssertionError("ADAS lens correction was not saved");
+            local.saveChannel(context,9);
+            CameraAssignments.save(context,java.util.Collections.singletonMap(Cc4Input.FRONT,9));
+            LensSettings remapped=LensSettings.load(context,Cc4Input.FRONT);
+            checkFrame(remapped,3,.45f,.65f);
+            if(remapped.correction!=72 || remapped.fullFrame || remapped.bottomRight!=13)
+                throw new AssertionError("DVR optics lost on remap");
+            ORIGINAL.save(context,Cc4Input.FRONT);
+            checkFrame(LensSettings.loadChannel(context,9),1,.5f,.5f);
+            CameraAssignments.save(context,java.util.Collections.emptyMap());
+            checkFrame(LensSettings.load(context,Cc4Input.FRONT),2,.625f,.375f);
+        }finally{
+            context.getSharedPreferences("settings",0).edit().commit();
+            app.deleteSharedPreferences(file);
+        }
     }
 
     // Encode the input coordinates as red and green so that tests measure where
@@ -183,6 +206,15 @@ final class LensTest {
             if(gain[i]<4)throw new AssertionError("Corner "+i+" failed to zoom out, gain "+gain[i]);
             if(Math.abs(corner(image,3-i)-corners[3-i])>3)
                 throw new AssertionError("Corner "+i+" changed the opposite corner");
+        }
+        int[] displayedTopLeft={0,2,3,1};
+        for(int i=0;i<4;i++){
+            image=texture.read(new LensSettings(85,0,100,0,0,0),i*90);
+            for(int j=0;j<4;j++){
+                int shift=corners[j]-corner(image,j);
+                if(j==displayedTopLeft[i]?shift<4:Math.abs(shift)>3)
+                    throw new AssertionError("Displayed corner mismatch at "+i*90+" degrees, sensor corner "+j);
+            }
         }
         checkSpan(texture.read(new LensSettings(100,100,100,100,100,100)));
         checkChart(texture.read(ORIGINAL),1,.5f,.5f);

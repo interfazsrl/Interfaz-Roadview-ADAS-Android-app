@@ -67,7 +67,8 @@ final class CameraFraming extends FrameLayout {
             strip.addView(options);dock.addView(strip);
         }
         LinearLayout controls=row();
-        TextView reset=button(surround?"Original":"Reset",v->update(LensSettings.ORIGINAL));
+        TextView reset=button(surround?"Original":"Reset",v->update(
+                surround?LensSettings.ORIGINAL:state.framed(1,.5f,.5f)));
         reset.setTextColor(ACTION_TEXT);
         controls.addView(reset);
         caption=label("");

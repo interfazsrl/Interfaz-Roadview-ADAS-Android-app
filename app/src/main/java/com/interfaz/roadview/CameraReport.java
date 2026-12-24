@@ -37,7 +37,7 @@ final class CameraReport {
         try{
             PackageInfo p=context.getPackageManager().getPackageInfo(name,0);
             String v=p.versionName;
-            if(v==null || !v.matches("[0-9]{1,9}(\\.[0-9]{1,9}){0,4}(-cc4test)?"))v="unknown";
+            if(v==null || !v.matches("[0-9]{1,9}(\\.[0-9]{1,9}){0,4}(-cc4test|-test[0-9]{1,3})?"))v="unknown";
             return v+" (code "+p.getLongVersionCode()+")";
         }catch(PackageManager.NameNotFoundException | SecurityException e){return "unavailable";}
     }

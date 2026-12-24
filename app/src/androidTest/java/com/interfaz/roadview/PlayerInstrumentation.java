@@ -282,6 +282,7 @@ public final class PlayerInstrumentation extends Instrumentation {
         try{
             if(arguments!=null){
                 String summary=switch(arguments.getString("mode","")){
+                    case "phone-sources" -> PhoneCamerasTest.run(getTargetContext());
                     case "front-feed" -> FrontFeedTest.run(getTargetContext());
                     case "camera-scan" -> Cc4ScannerTest.run(getTargetContext());
                     case "camera-report" -> CameraReportTest.run(getTargetContext());
@@ -301,6 +302,12 @@ public final class PlayerInstrumentation extends Instrumentation {
             Intent intent=new Intent().setClassName(getTargetContext(),"com.interfaz.roadview.ReplayTest").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
             if(arguments!=null && arguments.containsKey("fixture"))intent.putExtra("fixture",arguments.getString("fixture"));
             if(arguments!=null && "true".equals(arguments.getString("content")))intent.putExtra("content",true);
+            if(arguments!=null && "camera-menu".equals(arguments.getString("mode"))){
+                intent.putExtra("deviceModel","phone");
+                activity=(RoadView)startActivitySync(intent);
+                result.putString("result",CameraMenuTest.run(this,activity));
+                finish(0,result);return;
+            }
             if(arguments!=null && "framing".equals(arguments.getString("mode"))){
                 intent.putExtra("deviceModel","CC4PRO");
                 activity=(RoadView)startActivitySync(intent);

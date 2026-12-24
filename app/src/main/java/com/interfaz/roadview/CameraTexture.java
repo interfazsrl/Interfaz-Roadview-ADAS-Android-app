@@ -188,7 +188,15 @@ final class CameraTexture implements AutoCloseable {
         glUniform3f(window,s.sensorX(rotation),s.sensorY(rotation),1/s.zoom);
         int total=s.correction+s.center+s.topLeft+s.topRight+s.bottomLeft+s.bottomRight;
         glUniform4f(lens,s.correction*.01f,s.center*.01f,s.fullFrame?1:0,total>0?1:0);
-        glUniform4f(corners,s.topLeft*.01f,s.topRight*.01f,s.bottomLeft*.01f,s.bottomRight*.01f);
+        // The editor names corners in the displayed image. Sample in sensor
+        // coordinates before native code rotates the frame clockwise.
+        float tl=s.topLeft*.01f,tr=s.topRight*.01f,bl=s.bottomLeft*.01f,br=s.bottomRight*.01f;
+        switch(rotation){
+            case 90 -> glUniform4f(corners,tr,br,tl,bl);
+            case 180 -> glUniform4f(corners,br,bl,tr,tl);
+            case 270 -> glUniform4f(corners,bl,tl,br,tr);
+            default -> glUniform4f(corners,tl,tr,bl,br);
+        }
         glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         pixels.clear();
         glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels);

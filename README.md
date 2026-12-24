@@ -18,9 +18,11 @@ RoadView uses a light interface with white labels on orange selections. On TEYES
 
 In the 0.5.0 preview, **Video** works without camera access. Open **Menu → Privacy** to see how RoadView handles camera frames, videos and saved annotations.
 
-In the preview, tap **Zoom** on a phone or CC4, then pinch and drag to frame the camera. On a 360 camera, use **Lens**. **Menu → Display** changes the control size and auto-hide delay.
+In the preview, open **Menu → Camera setup → Assigned sources** and tap **Scan camera sources**. Next to a thumbnail, choose **Assign to** and save the camera positions you want. Tap the thumbnail to open **Viewport adjustment** for that camera.
 
-On a TEYES CC4, start with **Camera ▾ → Auto**. If the front preview fails, open **Test & assign cameras** while parked. [Camera setup and local reports](docs/CC4-CAMERA.md).
+On a TEYES CC4, start with **Camera ▾ → Auto**. Scan only while parked. [Camera setup and local reports](docs/CC4-CAMERA.md).
+
+**Menu → User interface** changes the size, visible controls and auto-hide delay. The starting scale is 90% on phones and up to 110% on CC4. Saved preferences take priority. **About** shows your installed version.
 
 Models run locally without an account, root or a computer. Physical ARM64 devices can use the CPU or Vulkan on supported GPUs.
 

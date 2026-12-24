@@ -52,7 +52,7 @@ if($devices -match '^emulator-5564\s+') {throw 'The emulator on port 5564 is not
 $logs=Join-Path $PSScriptRoot 'build\windows\emulator'
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 $args=@('-avd',$avdName,'-port','5564','-gpu','host','-no-snapshot','-no-audio','-no-boot-anim')
-if($TestCamera){$args+=@('-camera-back','emulated')}
+if($TestCamera){$args+=@('-camera-back','emulated','-camera-front','emulated')}
 if(-not $ShowWindow){$args+='-no-window'}
 $process=Start-Process -FilePath "$sdk\emulator\emulator.exe" -ArgumentList $args -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $logs 'stdout.log') -RedirectStandardError (Join-Path $logs 'stderr.log')

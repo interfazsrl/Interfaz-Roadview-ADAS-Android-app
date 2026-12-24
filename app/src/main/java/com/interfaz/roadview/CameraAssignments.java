@@ -11,6 +11,33 @@ final class CameraAssignments {
             Cc4Input.AVM_REAR,Cc4Input.LEFT,Cc4Input.RIGHT};
     private static String key(Cc4Input role){return "cc4.source."+role.name();}
     private static SharedPreferences prefs(Context context){return context.getSharedPreferences("settings",0);}
+    static EnumMap<Cc4Input,String> phone(Context context){
+        SharedPreferences p=prefs(context);
+        EnumMap<Cc4Input,String> map=new EnumMap<>(Cc4Input.class);
+        for(Cc4Input role:ROLES){
+            String id=p.getString("phone.role."+role.name(),null);
+            if(id!=null)map.put(role,id);
+        }
+        return map;
+    }
+    static void savePhone(Context context,Map<Cc4Input,String> map){
+        SharedPreferences.Editor edit=prefs(context).edit();
+        for(Cc4Input role:ROLES)edit.putString("phone.role."+role.name(),map.get(role));
+        edit.apply();
+    }
+    static String phoneLabel(Context context,String id){
+        return phoneLabels(context,id,false);
+    }
+    static String phoneLabels(Context context,String id,boolean all){
+        if(id==null)return "";
+        java.util.StringJoiner labels=new java.util.StringJoiner(", ");
+        for(Map.Entry<Cc4Input,String> e:phone(context).entrySet()){
+            if(!id.equals(e.getValue()))continue;
+            labels.add(e.getKey().label);
+            if(!all)break;
+        }
+        return labels.toString();
+    }
     static EnumMap<Cc4Input,Integer> read(Context context){
         SharedPreferences p=prefs(context);
         EnumMap<Cc4Input,Integer> result=new EnumMap<>(Cc4Input.class);

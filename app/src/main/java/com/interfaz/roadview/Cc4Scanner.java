@@ -168,7 +168,7 @@ final class Cc4Scanner implements AutoCloseable {
             if(!seen.add(key))return false;
             if(seen.size()==1)firstFresh=now;
             boolean live=seen.size()>=3 && now-firstFresh>=300;
-            if(preview==null || live){
+            if(preview==null){
                 int[] pixels=new int[WIDTH*HEIGHT/16];
                 int i=0;
                 for(int y=2;y<HEIGHT;y+=4)for(int x=2;x<WIDTH;x+=4)
