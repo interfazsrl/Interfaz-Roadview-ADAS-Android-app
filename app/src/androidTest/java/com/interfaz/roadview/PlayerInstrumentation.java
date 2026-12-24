@@ -199,6 +199,10 @@ public final class PlayerInstrumentation extends Instrumentation {
     @Override public void onStart(){
         Bundle result=new Bundle();int code=0;
         try{
+            if(arguments!=null && "dvr-routing".equals(arguments.getString("mode"))){
+                result.putString("result",Cc4DvrRoutingTest.run());
+                finish(0,result);return;
+            }
             Intent intent=new Intent().setClassName(getTargetContext(),"com.interfaz.roadview.ReplayTest").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
             if(arguments!=null && arguments.containsKey("fixture"))intent.putExtra("fixture",arguments.getString("fixture"));
             if(arguments!=null && "true".equals(arguments.getString("content")))intent.putExtra("content",true);

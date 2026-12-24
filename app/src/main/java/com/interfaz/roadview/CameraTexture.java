@@ -44,7 +44,7 @@ final class CameraTexture implements AutoCloseable {
     private EGLSurface target=EGL_NO_SURFACE;
     private SurfaceTexture texture;
     private Surface input;
-    private int transform;
+    private int transform,lens;
     private boolean closed,pending;
 
     CameraTexture(int width,int height,Handler handler,Runnable onFrame){
@@ -108,14 +108,23 @@ final class CameraTexture implements AutoCloseable {
         // undo the preview rotation: both camera paths rotate in native code.
         int vs=shader(GL_VERTEX_SHADER,
                 "attribute vec2 p; uniform mat4 transform; varying mediump vec2 uv;"+
+                "varying mediump vec2 sensor; varying mediump vec2 span;"+
                 "void main(){ gl_Position=vec4(p,0.,1.);"+
                 "vec2 dx=transform[0].xy, dy=transform[1].xy;"+
                 "vec2 origin=transform[3].xy+min(dx,vec2(0.))+min(dy,vec2(0.));"+
-                "uv=origin+(p*.5+.5)*(abs(dx)+abs(dy)); }");
+                "sensor=p*.5+.5; span=abs(dx)+abs(dy); uv=origin+sensor*span; }");
+        // Inverse mapping from a virtual perspective camera into an
+        // equidistant lens. Measure radii in units of the 16:9 image width.
+        // Zero correction samples the original coordinates exactly.
         int fs=shader(GL_FRAGMENT_SHADER,
                 "#extension GL_OES_EGL_image_external : require\n"+
                 "precision mediump float; uniform samplerExternalOES camera; varying mediump vec2 uv;"+
-                "void main(){ gl_FragColor=vec4(texture2D(camera,uv).rgb,1.); }");
+                "varying mediump vec2 sensor; varying mediump vec2 span; uniform vec4 lens;"+
+                "void main(){ vec2 sampleAt=uv; if(lens.w>0.){"+
+                "vec2 delta=sensor-lens.xy; float r=length(delta*vec2(1.,.5625))/lens.z;"+
+                "float scale=(.240/lens.z)*(r<.002?1.:atan(r)/r);"+
+                "sampleAt+=span*delta*((scale-1.)*lens.w); }"+
+                "gl_FragColor=vec4(texture2D(camera,sampleAt).rgb,1.); }");
         int program=glCreateProgram();
         glAttachShader(program,vs);
         glAttachShader(program,fs);
@@ -128,6 +137,7 @@ final class CameraTexture implements AutoCloseable {
         if(status[0]==0)throw new IllegalStateException("Camera shader link "+glGetProgramInfoLog(program));
         glUseProgram(program);
         transform=glGetUniformLocation(program,"transform");
+        lens=glGetUniformLocation(program,"lens");
         glUniform1i(glGetUniformLocation(program,"camera"),0);
         glViewport(0,0,width,height);
         quad.put(new float[]{-1,-1,1,-1,-1,1,1,1}).rewind();
@@ -149,12 +159,22 @@ final class CameraTexture implements AutoCloseable {
 
     Surface surface(){return input;}
 
-    /** Top-down tightly packed RGBA. Valid until the next read. */
-    ByteBuffer read(){
+    /** Latching releases the old camera buffer even when inference is busy.
+     * It never overwrites the readback buffer borrowed by the render worker. */
+    long latch(){
         if(closed)throw new IllegalStateException("Camera texture closed");
         texture.updateTexImage();
+        return texture.getTimestamp();
+    }
+
+    /** Top-down tightly packed RGBA. Valid until the next read. */
+    ByteBuffer read(int correction){
+        if(closed)throw new IllegalStateException("Camera texture closed");
         texture.getTransformMatrix(matrix);
         glUniformMatrix4fv(transform,1,false,matrix,0);
+        // Nominal equidistant focal length 0.240 widths, virtual 120 degree
+        // horizontal view. This is a preview adjustment, not metric calibration.
+        glUniform4f(lens,.5f,.5f,.289f,correction*.01f);
         glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         pixels.clear();
         glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels);

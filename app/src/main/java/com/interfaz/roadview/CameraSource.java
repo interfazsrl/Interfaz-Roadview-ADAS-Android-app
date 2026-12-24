@@ -10,6 +10,7 @@ import android.media.Image;
 import android.media.ImageReader;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.*;
 import android.view.Display;
@@ -20,6 +21,19 @@ import java.util.Arrays;
 
 final class CameraSource implements Source {
     private final CameraManager cameras;
+    private final Context app;
+    private final Cc4Input selected;
+    private Cc4Input route;
+    private Cc4Dvr dvr;
+    private FrontPreview shared;
+    private Size fixedSize;
+    private String fixedId;
+    private boolean useAndroidFallback;
+    private volatile int correction;
+    private int applied;
+    void setCorrection(int value){
+        correction=selected.surround()?Math.max(0,Math.min(100,value)):0;
+    }
     private final Display display;
     private final Handler loop,frames;
     private final HandlerThread capture;
@@ -33,38 +47,74 @@ final class CameraSource implements Source {
     private volatile boolean closed,waiting;
     private volatile int cycle;
     private boolean streaming,busy,pending;
-    private int failures,validFrames,streamIndex,badFrames,pendingOpens;
-    private long lastFrame,lastTimestamp,firstRepeated;
+    private int failures,validFrames,badFrames,pendingOpens;
+    private long lastTimestamp,firstRepeated,latchedAt,submittedAt;
+    private volatile long lastFrame;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private volatile boolean stale;
+    // The camera provider can spend several seconds draining a dead device.
+    // Flag the stale image independently of both capture and rendering.
+    private final Runnable freshness=new Runnable(){
+        @Override public void run(){
+            if(closed)return;
+            if(!waiting && lastFrame>0 && !stale && SystemClock.elapsedRealtime()-lastFrame>1250){
+                stale=true;
+                sink.cameraInterrupted("Camera interrupted");
+            }
+            ui.postDelayed(this,250);
+        }
+    };
     private final Runnable watchdog=this::watch;
     private final Runnable retry=this::attempt;
     private void watch(){
         if(closed || waiting)return;
-        final long elapsed=SystemClock.elapsedRealtime()-lastFrame;
-        if(elapsed>(streaming?2600:6500)){recover("No fresh camera frame for "+elapsed+" ms",null);return;}
+        long now=SystemClock.elapsedRealtime(),elapsed=now-lastFrame;
+        if(elapsed>(streaming?2200:6500)){
+            Log.w("RoadView","Last input "+(now-latchedAt)+" ms ago, render busy="+busy);
+            recover("No fresh camera frame for "+elapsed+" ms",null);return;
+        }
         loop.postDelayed(watchdog,400);
     }
     private void attempt(){
         if(closed)return;
         waiting=false;
         try{open();}
-        catch(SecurityException e){sink.status("Camera permission is required.");close();}
+        catch(SecurityException e){
+            if(route!=null && route!=Cc4Input.ANDROID)recover("Camera access denied.",e);
+            else{sink.status("Camera permission is required.");close();}
+        }
         catch(Exception e){recover("Camera unavailable",e);}
     }
     private boolean current(int id){ return id==cycle && !closed && !waiting; }
     private void recover(String why,Exception error){
         if(closed || waiting)return;
-        Log.w("RoadView",why,error);
+        Log.w("RoadView",route+": "+why,error);
         waiting=true;
+        boolean hadFrames=streaming;
+        sink.cameraInterrupted("Reconnecting camera");
         disconnect();
-        if(cc4)streamIndex=(streamIndex+1)%4;
         frames.post(()->{if(!closed)sink.reset();});
+        if(route!=Cc4Input.ANDROID && !hadFrames){
+            // Never replace a manually selected view with a different camera.
+            if(selected!=Cc4Input.AUTO){
+                sink.status(why.startsWith("No fresh") || why.startsWith("Invalid green")
+                        ?route.label+"  /  No signal":why);
+                return;
+            }
+            useAndroidFallback=true;
+        }
+        if(hadFrames && selected==Cc4Input.AUTO && useAndroidFallback && validFrames>=45)
+            useAndroidFallback=false;
         int delay=Math.min(12000,450<<Math.min(failures++,5));
-        sink.status("Reconnecting camera  /  "+failures);
+        sink.status(useAndroidFallback?"Opening Android camera":"Reconnecting camera  /  "+failures);
         loop.postDelayed(retry,delay);
     }
     private CameraCharacteristics info;
     private int sensor;
-    CameraSource(Context context, Display display, Handler handler, Sink sink,boolean cc4) {
+    CameraSource(Context context, Display display, Handler handler, Sink sink,boolean cc4,Cc4Input selected) {
+        this.app=context.getApplicationContext();
+        this.selected=cc4?selected:Cc4Input.ANDROID;
+        setCorrection(this.selected.correction(app));
         this.display=display;
         this.sink=sink;
         cameras=context.getSystemService(CameraManager.class);
@@ -83,8 +133,8 @@ final class CameraSource implements Source {
             CameraCharacteristics c=cameras.getCameraCharacteristics(id);
             if(!Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(c.get(CameraCharacteristics.LENS_FACING))) continue;
             StreamConfigurationMap map=c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            if(map==null || (map.getOutputSizes(ImageFormat.YUV_420_888)==null &&
-                    (!cc4 || map.getOutputSizes(SurfaceTexture.class)==null)))continue;
+            if(map==null || (cc4?map.getOutputSizes(SurfaceTexture.class)
+                    :map.getOutputSizes(ImageFormat.YUV_420_888))==null)continue;
             double score="0".equals(id)?-100:0;
             float[] f=c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
             SizeF size=c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
@@ -101,27 +151,48 @@ final class CameraSource implements Source {
         int w=size.getWidth(),h=size.getHeight();
         return Math.abs(w-1280)+Math.abs(h-720)+1600*Math.abs((double)w/h-16./9.)+(w>1920?3000:0);
     }
-    @Override public void start(){loop.post(retry);}
+    @Override public void start(){if(cc4)ui.post(freshness);loop.post(retry);}
+    private void openPreview(int id){
+        sensor=0;
+        texture=new CameraTexture(1280,720,loop,()->textureFrame(id,1280,720));
+        target=texture.surface();
+        Log.i("RoadView","CC4 "+route.label+" 1280x720 texture");
+        java.util.function.Consumer<String> failed=reason->{
+            if(current(id))recover(reason,null);
+        };
+        if(route==Cc4Input.SHARED){
+            shared=new FrontPreview(app,loop,target,failed);
+            shared.start();
+        }else{
+            dvr=new Cc4Dvr(app,loop);
+            dvr.start(route.channel,target,failed);
+        }
+    }
     @SuppressLint("MissingPermission")
     private void open() throws Exception {
         int sessionId=++cycle;
         streaming=busy=pending=false;badFrames=0;
         validFrames=0;lastTimestamp=-1;firstRepeated=0;
-        lastFrame=SystemClock.elapsedRealtime();
+        stale=false;
+        latchedAt=lastFrame=SystemClock.elapsedRealtime();
+        submittedAt=0;
         loop.postDelayed(watchdog,400);
+        route=selected==Cc4Input.AUTO && !useAndroidFallback?Cc4Input.automatic(app):
+                useAndroidFallback?Cc4Input.ANDROID:selected;
+        if(route!=Cc4Input.ANDROID){openPreview(sessionId);return;}
         String id=mainCamera();
         if(id==null)throw new IllegalStateException("Rear camera unavailable.");
+        if(fixedId!=null && !fixedId.equals(id))throw new IllegalStateException("Waiting for camera "+fixedId);
         StreamConfigurationMap map=info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-        // The CC4 advertises both preview textures and CPU YUV. Try the other
-        // stream first on failure, then a smaller supported size for each.
-        boolean useTexture=cc4 && (streamIndex&1)==0;
+        // CC4's CPU YUV planes can be displaced by 48 chroma rows. A provider
+        // restart must reopen the same texture, never rotate through YUV or 4:3.
+        boolean useTexture=cc4;
         Size[] sizes=useTexture?map.getOutputSizes(SurfaceTexture.class):map.getOutputSizes(ImageFormat.YUV_420_888);
         if(sizes==null || sizes.length==0)throw new IllegalStateException("No supported camera resolution");
         Size size=Arrays.stream(sizes).min((a,b)->Double.compare(cost(a),cost(b))).get();
-        if(cc4 && streamIndex>=2){
-            int width=size.getWidth();
-            size=Arrays.stream(sizes).filter(s->s.getWidth()<width && s.getWidth()>=640 && s.getHeight()>=480)
-                    .min((a,b)->Double.compare(cost(a),cost(b))).orElse(size);
+        if(cc4){
+            if(fixedSize==null){fixedSize=size;fixedId=id;}
+            size=fixedSize;
         }
         Integer angle=info.get(CameraCharacteristics.SENSOR_ORIENTATION);
         sensor=angle==null?90:angle;
@@ -170,20 +241,18 @@ final class CameraSource implements Source {
         },loop);
         ++pendingOpens;
     }
-    private int rotation(){return (sensor-display.getRotation()*90+360)%360;}
+    private int rotation(){return route==Cc4Input.ANDROID?(sensor-display.getRotation()*90+360)%360:0;}
     private void yuvFrame(int id,ImageReader input){
         if(!current(id))return;
         try(Image img=input.acquireLatestImage()){
             if(img==null || !current(id))return;
             long now=SystemClock.elapsedRealtime(),ts=img.getTimestamp();
-            if(!cc4){
-                if(ts>0 && ts==lastTimestamp){
-                    if(firstRepeated==0)firstRepeated=now;
-                    if(now-firstRepeated>2600){loop.post(()->{if(current(id))recover("Stalled camera timestamps",null);});return;}
-                }else firstRepeated=0;
-                lastTimestamp=ts;
-            }
-            int result=sink.frame(img,rotation(),cc4 || ts<=0?now:ts/1000000L);
+            if(ts>0 && ts==lastTimestamp){
+                if(firstRepeated==0)firstRepeated=now;
+                if(now-firstRepeated>2600){loop.post(()->{if(current(id))recover("Stalled camera timestamps",null);});return;}
+            }else firstRepeated=0;
+            lastTimestamp=ts;
+            int result=sink.frame(img,rotation(),ts<=0?now:ts/1000000L);
             loop.post(()->presented(id,result));
         }catch(RuntimeException e){loop.post(()->{if(current(id))recover("Camera frame unavailable",e);});}
     }
@@ -192,15 +261,33 @@ final class CameraSource implements Source {
     // pressure, acquire the latest texture instead of queuing historical frames.
     private void textureFrame(int id,int width,int height){
         if(!current(id))return;
-        if(busy){pending=true;return;}
         try{
-            submitTexture(id,texture.read(),width,height);
+            long ts=texture.latch();
+            if(shared!=null)shared.request();
+            if(!current(id) || (ts>0 && ts==lastTimestamp))return;
+            lastTimestamp=ts;
+            latchedAt=SystemClock.elapsedRealtime();
+            pending=true;
+            if(!busy)readLatest(id,width,height);
         }catch(RuntimeException e){recover("Preview texture unavailable",e);}
+    }
+    private void readLatest(int id,int width,int height){
+        pending=false;
+        try{
+            int amount=correction;
+            ByteBuffer rgba=texture.read(amount);
+            if(applied!=amount){
+                applied=amount;
+                frames.post(()->{if(current(id))sink.reset();});
+            }
+            submittedAt=latchedAt;
+            submitTexture(id,rgba,width,height);
+        }catch(RuntimeException e){recover("Preview readback unavailable",e);}
     }
     void submitTexture(int id,ByteBuffer rgba,int width,int height){
         if(!current(id) || busy)return;
         int rot=rotation();
-        long now=SystemClock.elapsedRealtime();
+        long now=submittedAt>0?submittedAt:SystemClock.elapsedRealtime();
         busy=true;
         frames.post(()->{
             if(!current(id))return;
@@ -212,19 +299,24 @@ final class CameraSource implements Source {
                 if(!current(id))return;
                 busy=false;
                 presented(id,result);
-                if(pending){pending=false;textureFrame(id,width,height);}
+                if(current(id) && pending)readLatest(id,width,height);
             });
         });
     }
     private void presented(int id,int result){
         if(!current(id))return;
-        if(result==-4)return; // A duplicate must not feed the watchdog.
+        if(result==-4)return;
         if(result<=0){
             if(++badFrames>=5)recover(result==-3?"Invalid green camera frames":"Repeated render errors",null);
             return;
         }
         badFrames=0;lastFrame=SystemClock.elapsedRealtime();
-        if(!streaming && failures>0){Log.i("RoadView","Camera resumed after retry");sink.status(null);}
+        if(!streaming){
+            if(failures>0)Log.i("RoadView","Camera resumed after retry");
+            Log.i("RoadView","First frame: "+route.label);
+            sink.cameraRoute(route.label);
+        }
+        if(stale || (!streaming && failures>0)){stale=false;sink.status(null);}
         streaming=true;
         if(++validFrames>=45)failures=0;
     }
@@ -257,6 +349,8 @@ final class CameraSource implements Source {
         CameraDevice device=camera;camera=null;
         ImageReader old=reader;reader=null;
         CameraTexture previous=texture;texture=null;target=null;
+        if(shared!=null){shared.close();shared=null;}
+        if(dvr!=null){dvr.close();dvr=null;}
         if(old!=null)try{old.setOnImageAvailableListener(null,null);}catch(RuntimeException ignored){}
         if(s!=null)try{s.close();}catch(RuntimeException ignored){}
         if(device!=null)try{device.close();}catch(RuntimeException ignored){}
@@ -267,6 +361,7 @@ final class CameraSource implements Source {
     @Override public void close(){
         if(closed)return;
         closed=true;
+        ui.removeCallbacks(freshness);
         if(capture==null)disconnect();
         else loop.post(()->{
             disconnect();

@@ -27,6 +27,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private Engine engine;
     private volatile int generation;
     private boolean foreground,ready,asked;
+    private Cc4Input input=Cc4Input.AUTO;
+    private String activeRoute;
     private boolean gpu,hidden,capturing;
     private LaneEditor editor;
     private CameraCalibration calibration;
@@ -46,7 +48,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private FrameLayout root,hud;
     private SurfaceView preview;
     private LinearLayout timeline;
-    private TextView camera,clips,mode,compute,stats,note;
+    private TextView camera,clips,mode,compute,stats,note,lens;
+    private View shutter;
     private VideoControls player;
     private SharedPreferences prefs;
     private float aspect=16f/9;
@@ -93,6 +96,10 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         root.setBackgroundColor(Color.BLACK);
         preview=new SurfaceView(this);preview.getHolder().setFormat(PixelFormat.RGBA_8888);
         root.addView(preview,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        shutter=new View(this);
+        shutter.setBackgroundColor(Color.BLACK);
+        shutter.setVisibility(View.GONE);
+        root.addView(shutter,new FrameLayout.LayoutParams(-1,-1));
         preview.getHolder().addCallback(this);
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fit(aspect));
         View gestureArea=new View(this);
@@ -126,11 +133,10 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         center.leftMargin=center.rightMargin=dp(28);hud.addView(note,center);
         LinearLayout sources=panel(Gravity.BOTTOM|Gravity.START,16,14);
         camera=action("Camera",v->{
-            video=null;position=duration=0;paused=false;refresh();
-            if(!permission() && asked && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)){
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));
-            } else {asked=false;restart();}
+            if(useSystemBars && permission())chooseCamera();
+            else selectCamera(input);
         });
+        if(useSystemBars)camera.setContentDescription("Select camera");
         clips=action("Video",v->{
             Intent open=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -138,6 +144,10 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             catch(Exception e){message("No video picker is installed.");}
         });
         sources.addView(camera);sources.addView(clips);
+        lens=action("Lens",v->adjustLens());
+        lens.setContentDescription("Fisheye correction");
+        lens.setTextColor(ACTION_TEXT);
+        sources.addView(lens);
         TextView mark=action("Mark lanes",v->markFrame());
         mark.setTextColor(ACTION_TEXT);sources.addView(mark);
         LinearLayout controls=panel(Gravity.BOTTOM|Gravity.END,16,14);
@@ -242,10 +252,123 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     }
     private void refresh(){
         active(camera,video==null);active(clips,video!=null);
+        if(useSystemBars)camera.setText((video!=null || input==Cc4Input.AUTO?"Camera":input.label)+"  \u25be");
+        lens.setVisibility(useSystemBars && input.surround() && video==null?View.VISIBLE:View.GONE);
         mode.setText(MODE[profile]+"  \u21bb");
         compute.setText(gpu?"Auto":"CPU");compute.setTextColor(ACTION_TEXT);
         player.enable(video!=null);
         stats.setText("Starting");
+    }
+    private void adjustLens(){
+        if(!input.surround() || video!=null)return;
+        final Cc4Input channel=input;
+        android.app.Dialog dialog=new android.app.Dialog(this,R.style.RoadTheme);
+        Window window=dialog.getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8),dp(6),dp(8),dp(6));
+        row.setBackground(pill(FLOATING,RULE,18));
+        SeekBar strength=new SeekBar(this);
+        strength.setContentDescription("Fisheye correction for "+channel.label);
+        strength.setMax(100);
+        strength.setProgress(channel.correction(this));
+        TextView value=label("Lens "+strength.getProgress()+"%",14,INK,true);
+        strength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int progress,boolean user){
+                value.setText("Lens "+progress+"%");
+                final int token=generation;
+                worker.post(()->{
+                    if(token==generation && source instanceof CameraSource camera)
+                        camera.setCorrection(progress);
+                });
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
+        TextView original=action("Original",v->strength.setProgress(0));
+        original.setTextColor(ACTION_TEXT);
+        TextView done=action("Done",v->dialog.dismiss());
+        done.setBackground(pill(ACCENT,0,13));buttonLabel(done,true);
+        row.addView(value,dp(88),dp(48));
+        row.addView(original);
+        row.addView(strength,new LinearLayout.LayoutParams(0,dp(52),1));
+        row.addView(done);
+        dialog.setContentView(row);
+        dialog.setOnDismissListener(d->prefs.edit().putInt(channel.lensKey(),strength.getProgress()).apply());
+        Cc4Layout.showSystemBars(window);
+        dialog.show();
+        WindowManager.LayoutParams attrs=window.getAttributes();
+        attrs.width=Math.min(dp(628),root.getWidth()-dp(20));attrs.height=-2;attrs.y=dp(12);
+        window.setAttributes(attrs);
+    }
+    private void chooseCamera(){
+        android.app.Dialog picker=new android.app.Dialog(this,R.style.RoadTheme);
+        Window window=picker.getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x66000000));
+        FrameLayout outer=new FrameLayout(this);
+        outer.setOnClickListener(v->picker.dismiss());
+        ScrollView scroll=new ScrollView(this);
+        scroll.setClickable(true);
+        scroll.setBackground(pill(SHEET,RULE,20));
+        scroll.setElevation(dp(8));
+        outer.addView(scroll,new FrameLayout.LayoutParams(Math.min(dp(490),Math.max(dp(240),root.getWidth()-dp(32))),-2,Gravity.CENTER));
+        LinearLayout body=new LinearLayout(this);
+        body.setPadding(dp(16),dp(10),dp(16),dp(14));
+        body.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(body);
+        LinearLayout header=new LinearLayout(this);
+        TextView title=label("Camera source",18,INK,true);title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        header.addView(title,new LinearLayout.LayoutParams(0,dp(46),1));
+        TextView done=action("Close",v->picker.dismiss());done.setTextColor(ACTION_TEXT);
+        header.addView(done);body.addView(header);
+        long cockpit=Cc4Input.cockpitVersion(this);
+        Cc4Input[][] rows={{Cc4Input.AUTO,Cc4Input.ANDROID},{Cc4Input.SHARED},
+                {Cc4Input.FRONT,Cc4Input.REAR},{Cc4Input.AVM_FRONT,Cc4Input.AVM_REAR},{Cc4Input.LEFT,Cc4Input.RIGHT}};
+        for(Cc4Input[] row:rows){
+            if(row[0]==Cc4Input.SHARED && cockpit<21)continue;
+            if(row[0]==Cc4Input.FRONT){
+                TextView heading=label("Direct DVR  \u00b7  May interrupt another preview",13,MUTED,false);
+                heading.setSingleLine(false);
+                heading.setPadding(0,dp(10),0,dp(6));body.addView(heading);
+            }
+            LinearLayout choices=new LinearLayout(this);
+            for(Cc4Input item:row){
+                String caption=item.label;
+                if(item==Cc4Input.AUTO && video==null && input==item && activeRoute!=null)
+                    caption+="  \u00b7  "+activeRoute;
+                TextView button=action(caption,v->{picker.dismiss();selectCamera(item);});
+                button.setContentDescription("Camera source "+item.label);
+                button.setPadding(dp(4),0,dp(4),0);
+                button.setSingleLine(false);button.setMaxLines(2);
+                boolean selected=video==null && input==item;
+                button.setSelected(selected);buttonLabel(button,selected);
+                button.setBackground(pill(selected?ACCENT:WELL,0,12));
+                LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(0,dp(48),1);
+                bounds.setMargins(dp(3),dp(3),dp(3),dp(3));choices.addView(button,bounds);
+            }
+            body.addView(choices);
+        }
+        picker.setContentView(Cc4Layout.wrap(outer));
+        Cc4Layout.showSystemBars(window);picker.show();window.setLayout(-1,-1);
+    }
+    private void selectCamera(Cc4Input next){
+        input=next;
+        if(useSystemBars)prefs.edit().putString("cc4Camera",input.name()).apply();
+        video=null;position=duration=0;paused=false;
+        loadCalibration();refresh();
+        if(!permission() && asked && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)){
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));
+        }else{asked=false;restart();}
+    }
+    private String calibrationKey(String key){
+        return useSystemBars && video==null && input.channel>=0?key+".dvr"+input.channel:key;
+    }
+    private void loadCalibration(){
+        referenceX=prefs.getFloat(calibrationKey("referenceX"),.5f);
+        horizon=prefs.getFloat(calibrationKey("horizon"),.48f);
     }
     void calibrateCamera(){
         if(calibration!=null)return;
@@ -255,7 +378,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         Runnable finish=()->{root.removeView(calibration);calibration=null;hidden=false;hud.setVisibility(View.VISIBLE);player.show();};
         calibration=new CameraCalibration(this,preview,referenceX,horizon,
             (x,y)->{referenceX=x;horizon=y;},
-            ()->{prefs.edit().putFloat("referenceX",referenceX).putFloat("horizon",horizon).apply();finish.run();},
+            ()->{prefs.edit().putFloat(calibrationKey("referenceX"),referenceX)
+                    .putFloat(calibrationKey("horizon"),horizon).apply();finish.run();},
             ()->{referenceX=oldX;horizon=oldY;finish.run();});
         root.addView(calibration,new FrameLayout.LayoutParams(-1,-1));
     }
@@ -297,7 +421,6 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             prefs.edit().putInt("layers",layers).putBoolean("road_surface_controls_v1",true).apply();
         }
         if(!prefs.getBoolean("signsV1",false)){layers|=131072;prefs.edit().putBoolean("signsV1",true).putInt("layers",layers).apply();}
-        referenceX=prefs.getFloat("referenceX",.5f);horizon=prefs.getFloat("horizon",.48f);
         if(!prefs.getBoolean("multiLaneV1",false)){
             layers|=4096;
             if((layers&768)==768)layers|=8192|16384|32768;
@@ -310,6 +433,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         thread=new HandlerThread("RoadView frames",android.os.Process.THREAD_PRIORITY_DISPLAY);
         thread.start();worker=new Handler(thread.getLooper());
         useSystemBars=Cc4Layout.matches(deviceModel());
+        if(useSystemBars)input=Cc4Input.saved(prefs.getString("cc4Camera","AUTO"));
+        loadCalibration();
         applyWindowMode();layoutUi();
     }
     @Override public void onSaveInstanceState(Bundle b){
@@ -330,7 +455,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==OPEN && result==RESULT_OK && data!=null && data.getData()!=null){
-            video=data.getData();position=duration=0;paused=false;refresh();restart();
+            video=data.getData();position=duration=0;paused=false;loadCalibration();refresh();restart();
         }
     }
     void testVideo(Uri clip){video=clip;position=0;paused=false;refresh();restart();}
@@ -368,18 +493,21 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         }
         final int token=generation, model=profile;
         final Uri clip=video;
+        final Cc4Input selected=input;
+        activeRoute=null;
+        shutter.setVisibility(useSystemBars && clip==null?View.VISIBLE:View.GONE);
         final boolean acceleration=gpu;
         final long initial=position;
         final boolean hold=paused;
         final Surface target=preview.getHolder().getSurface();
         final Display display=getWindowManager().getDefaultDisplay();
-        message(clip==null?"Opening rear camera":"Opening video");
+        message(clip==null?"Opening camera":"Opening video");
         worker.post(()->{
             if(token!=generation)return;
             try {
                 engine=new Engine(getApplicationContext(),model,acceleration);
                 Source.Sink sink=new Output(token,target);
-                source=clip==null?new CameraSource(getApplicationContext(),display,worker,sink,useSystemBars):
+                source=clip==null?new CameraSource(getApplicationContext(),display,worker,sink,useSystemBars,selected):
                         new ClipSource(getApplicationContext(),clip,worker,sink,initial,hold);
                 if(token==generation)source.start();
             } catch(Exception | LinkageError e) {
@@ -399,14 +527,24 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         Engine activeEngine;
         Output(int token,Surface target){this.token=token;this.surface=target;}
         void post(Runnable r){runOnUiThread(()->{if(token==generation)r.run();});}
-        @Override public void status(String text){post(()->message(text));}
+        @Override public void cameraInterrupted(String reason){post(()->{
+            if(useSystemBars)shutter.setVisibility(View.VISIBLE);
+            message(reason);
+        });}
+        @Override public void status(String text){post(()->{
+            if(text==null)shutter.setVisibility(View.GONE);
+            message(text);
+        });}
+        @Override public void cameraRoute(String name){post(()->{
+            activeRoute=name;shutter.setVisibility(View.GONE);
+        });}
         @Override public void progress(long ms,long total,boolean stop){
             if(token!=generation)return;
             position=ms;duration=total;paused=stop;
             post(()->player.progress(ms,total,stop));
         }
         @Override public void reset(){
-            if(token==generation && engine!=null)engine.reset();
+            if(token==generation && engine!=null){engine.reset();first=true;}
         }
         @Override public int frame(Image img,int rotation,long ms) {
             return render(img,null,0,0,rotation,ms);
