@@ -27,6 +27,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private Engine engine;
     private volatile int generation;
     private boolean foreground,ready,asked;
+    private Runnable removeEditorBack, cancelCalibration;
     private Cc4Input input=Cc4Input.AUTO;
     private CameraFraming framingEditor;
     private LensSettings framing=LensSettings.ORIGINAL;
@@ -135,7 +136,14 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         center.leftMargin=center.rightMargin=dp(28);hud.addView(note,center);
         LinearLayout sources=panel(Gravity.BOTTOM|Gravity.START,16,14);
         camera=action("Camera",v->{
-            if(useSystemBars && permission())chooseCamera();
+            if(!permission()){
+                if(asked && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)){
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));
+                }else{
+                    asked=true;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA);
+                }
+            }else if(useSystemBars)chooseCamera();
             else selectCamera(input);
         });
         if(useSystemBars)camera.setContentDescription("Select camera");
@@ -223,22 +231,44 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
                     ()->closeEditor(token,resume));
                 editor.setPadding(hud.getPaddingLeft(),hud.getPaddingTop(),hud.getPaddingRight(),hud.getPaddingBottom());
                 root.addView(editor,new FrameLayout.LayoutParams(-1,-1));
+                watchEditorBack();
             });
         });
     }
     private void closeEditor(int token,boolean resume){
         if(editor==null || editor.busy())return;
         root.removeView(editor);editor=null;hidden=false;hud.setVisibility(View.VISIBLE);
+        clearEditorBack();
         player.show();
         if(token!=generation || video==null){restart();return;}
         if(resume)worker.post(()->{
             if(token==generation && source instanceof ClipSource)((ClipSource)source).toggle();
         });
     }
+    // Android 16 no longer calls Activity.onBackPressed for target 36.
+    // Intercept Back only while editing so the main screen keeps system navigation.
+    private void watchEditorBack(){
+        if(Build.VERSION.SDK_INT>=33 && removeEditorBack==null){
+            android.window.OnBackInvokedCallback callback=this::cancelEditor;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
+            removeEditorBack=()->getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(callback);
+        }
+    }
+    private void clearEditorBack(){
+        if(removeEditorBack!=null){removeEditorBack.run();removeEditorBack=null;}
+    }
+    private void cancelEditor(){
+        if(framingEditor!=null)finishFraming(null);
+        else if(editor!=null)editor.cancel();
+        else if(cancelCalibration!=null)cancelCalibration.run();
+    }
+    // Legacy dispatch for API 29–32. On newer systems watchEditorBack registers
+    // a platform OnBackInvokedCallback and removes it when the editor closes.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed(){
-        if(framingEditor!=null){finishFraming(null);return;}
-        if(editor!=null){editor.cancel();return;}
-        super.onBackPressed();
+        if(framingEditor!=null || editor!=null || calibration!=null)cancelEditor();
+        else super.onBackPressed();
     }
     String versionLabel(){
         try {return "v"+getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
@@ -254,26 +284,28 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         if(value==gpu)return;gpu=value;prefs.edit().putBoolean("gpu",gpu).apply();refresh();changeModel();
     }
     private void refresh(){
-        active(camera,video==null);active(clips,video!=null);
+        active(camera,video==null && permission());active(clips,video!=null);
         if(useSystemBars)camera.setText((video!=null || input==Cc4Input.AUTO?"Camera":input.label)+"  \u25be");
-        lens.setVisibility(useSystemBars && video==null?View.VISIBLE:View.GONE);
+        lens.setVisibility(useSystemBars && video==null && permission()?View.VISIBLE:View.GONE);
         lens.setText(input.surround()?"Lens":"Zoom");
         lens.setContentDescription(input.surround()?"Fisheye correction":"Zoom and pan");
         mode.setText(MODE[profile]+"  \u21bb");
         compute.setText(gpu?"Auto":"CPU");compute.setTextColor(ACTION_TEXT);
         player.enable(video!=null);
-        stats.setText("Starting");
+        stats.setText(video==null && !permission()?"Ready":"Starting");
     }
     private void adjustLens(){
         if(!useSystemBars || video!=null || framingEditor!=null)return;
         hud.setVisibility(View.INVISIBLE);
         framingEditor=new CameraFraming(this,preview,input.surround(),framing,this::applyFraming,this::finishFraming);
         root.addView(framingEditor,new FrameLayout.LayoutParams(-1,-1));
+        watchEditorBack();
     }
     private void finishFraming(LensSettings saved){
         if(saved==null)applyFraming(LensSettings.load(this,input));
         else saved.save(this,input);
         root.removeView(framingEditor);framingEditor=null;
+        clearEditorBack();
         hud.setVisibility(View.VISIBLE);
     }
     private void applyFraming(LensSettings next){
@@ -340,10 +372,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         input=next;
         if(useSystemBars)prefs.edit().putString("cc4Camera",input.name()).apply();
         video=null;position=duration=0;paused=false;
-        loadCalibration();refresh();
-        if(!permission() && asked && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)){
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));
-        }else{asked=false;restart();}
+        loadCalibration();refresh();restart();
     }
     private String calibrationKey(String key){
         return useSystemBars && video==null && input.channel>=0?key+".dvr"+input.channel:key;
@@ -363,13 +392,18 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         final float oldX=referenceX,oldY=horizon;
         player.suspend();
         hud.setVisibility(View.INVISIBLE);
-        Runnable finish=()->{root.removeView(calibration);calibration=null;hidden=false;hud.setVisibility(View.VISIBLE);player.show();};
+        Runnable finish=()->{
+            root.removeView(calibration);calibration=null;cancelCalibration=null;clearEditorBack();
+            hidden=false;hud.setVisibility(View.VISIBLE);player.show();
+        };
+        cancelCalibration=()->{referenceX=oldX;horizon=oldY;finish.run();};
         calibration=new CameraCalibration(this,preview,referenceX,horizon,
             (x,y)->{referenceX=x;horizon=y;},
             ()->{prefs.edit().putFloat(calibrationKey("referenceX"),framing.focusX+(referenceX-.5f)/framing.zoom)
                     .putFloat(calibrationKey("horizon"),framing.focusY+(horizon-.5f)/framing.zoom).apply();finish.run();},
-            ()->{referenceX=oldX;horizon=oldY;finish.run();});
+            cancelCalibration);
         root.addView(calibration,new FrameLayout.LayoutParams(-1,-1));
+        watchEditorBack();
     }
     private void fit(float ratio){
         aspect=ratio;
@@ -431,19 +465,19 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         super.onSaveInstanceState(b);b.putParcelable("clip",video);b.putLong("time",position);b.putBoolean("paused",paused);
     }
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)applyWindowMode();}
-    @Override protected void onResume(){super.onResume();foreground=true;restart();player.show();}
+    @Override protected void onResume(){super.onResume();foreground=true;refresh();restart();player.show();}
     @Override protected void onPause(){
         if(framingEditor!=null)finishFraming(null);
         foreground=false;player.suspend();stop();super.onPause();
     }
-    @Override protected void onDestroy(){stop();thread.quitSafely();super.onDestroy();}
+    @Override protected void onDestroy(){clearEditorBack();stop();thread.quitSafely();super.onDestroy();}
     @Override public void surfaceCreated(SurfaceHolder h){ready=true;restart();}
     @Override public void surfaceDestroyed(SurfaceHolder h){ready=false;stop();}
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int w,int h){}
     private boolean permission(){return checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;}
     @Override public void onRequestPermissionsResult(int code,String[] p,int[] results){
         super.onRequestPermissionsResult(code,p,results);
-        if(code==CAMERA)restart();
+        if(code==CAMERA && permission()){asked=false;selectCamera(input);}
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
@@ -479,10 +513,8 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         stop();
         if(!ready || !foreground || editor!=null)return;
         if(video==null && !permission()){
-            if(!asked){
-                asked=true;requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA);
-            }
-            message("Allow camera access or open a video.");return;
+            message("Tap Camera for a live view or Video to open a file.\nFrames are processed on this device.");
+            return;
         }
         final int token=generation, model=profile;
         final Uri clip=video;

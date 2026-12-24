@@ -7,7 +7,9 @@ Install Android Studio or its command-line SDK, Android platform 36 and build-to
 .\Build-Windows.ps1 -Lint
 ```
 
-The setup script downloads checksum-verified NDK r30, ncnn 20261020 Android Vulkan and OpenCV 4.10.0 from their public upstream locations. The default build is a debug ARM64 APK at `app/build/outputs/apk/debug/app-debug.apk`. Model assets are included in this repository. No server or proprietary firmware is needed.
+The setup script downloads checksum-verified NDK r30, ncnn 20261020 Android Vulkan and OpenCV 4.13.0 from their public upstream locations. Run setup again when upgrading from 4.10.0. Both native build scripts use the headers and libraries from the same AAR under `tooling/opencv-4.13.0/`. On Windows, `.\build-native.ps1 -VerifyOnly` checks the staged ARM64 OpenCV binary and 16 KB ELF alignment without rebuilding. Use `-Abi x86_64` to check the emulator libraries.
+
+The default build is a debug ARM64 APK at `app/build/outputs/apk/debug/app-debug.apk`. Model assets are included in this repository. No server or proprietary firmware is needed.
 
 A debug APK cannot update an official release signed with a different certificate. Use a separate test device or preserve existing data before choosing your own installation strategy; the build scripts do not uninstall applications.
 
@@ -54,6 +56,14 @@ Other native tests cover curved geometry, temporal paint style, departure pulses
 ## Release signing
 
 `Build-Windows.ps1 -Release` produces an unsigned release unless the following environment variables are set: `ROADVIEW_KEYSTORE`, `ROADVIEW_KEY_ALIAS`, `ROADVIEW_STORE_PASSWORD`, and optionally `ROADVIEW_KEY_PASSWORD`. Use a private key store outside the checkout. Never put passwords in command arguments, source files or build logs. Official signing material is not distributed.
+
+## Google Play bundle
+
+For 0.5.0, keep the minimum API at 29 and target API 36. Run `./Build-Windows.ps1 -PlayBundle` with `ROADVIEW_UPLOAD_KEYSTORE` and `ROADVIEW_UPLOAD_STORE_PASSWORD` set in a private environment. The default alias is `upload`. Override it with `ROADVIEW_UPLOAD_KEY_ALIAS` or set a separate key password via `ROADVIEW_UPLOAD_KEY_PASSWORD`. The output is `app/build/outputs/bundle/release/app-release.aab`.
+
+Use the upload key only for Play submissions. Keep the existing app signing certificate in Play App Signing for compatibility with direct updates and Virtual Cockpit. The `-Release` command still produces the direct APK. Run `bundletool validate` and check generated APK splits for uncompressed model assets, 16 KB alignment and the expected ARM64 ABI. Test both a clean install and an update.
+
+The offline policy in `app/src/main/res/raw/privacy.txt` is available under **Menu → Privacy**. Keep the public policy in sync when changing any data flows or contact details.
 
 ## Windows Lane Lab
 

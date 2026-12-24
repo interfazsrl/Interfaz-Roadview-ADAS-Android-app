@@ -145,9 +145,17 @@ public final class PlayerInstrumentation extends Instrumentation {
             int[] p=new int[2];
             target.getLocationInWindow(p);
             WindowInsets insets=target.getRootWindowInsets();
-            values[0]=insets.getInsets(WindowInsets.Type.statusBars()).top;
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                values[0]=insets.getInsets(WindowInsets.Type.statusBars()).top;
+                values[2]=insets.isVisible(WindowInsets.Type.statusBars()) ? 1 : 0;
+            }else{
+                // Stable insets include the hidden status bar on Android 10.
+                android.graphics.Rect visible=new android.graphics.Rect();
+                target.getWindowVisibleDisplayFrame(visible);
+                values[0]=visible.top;
+                values[2]=visible.top>0 ? 1 : 0;
+            }
             values[1]=p[1];
-            values[2]=insets.isVisible(WindowInsets.Type.statusBars()) ? 1 : 0;
             values[3]=target.isShown() ? 1 : 0;
         });
         if(values[3]==0 || values[2]!=(cc4?1:0) || values[1]<values[0]
@@ -175,6 +183,10 @@ public final class PlayerInstrumentation extends Instrumentation {
         runOnMainSync(()->{panel[0]=new LayerPanel(activity,flags[0],v->flags[0]=v);panel[0].show();});
         View dialog=panel[0].getWindow().getDecorView();
         checkWindow("settings",findText(dialog,"Done"),cc4);
+        runOnMainSync(()->findText(dialog,"Privacy").performClick());
+        checkWindow("privacy",findText(dialog,"RoadView privacy policy"),cc4);
+        if(findText(dialog,"Files you save")==null || findText(dialog,"Contact")==null)
+            throw new AssertionError("Missing offline privacy details");
         runOnMainSync(()->findText(dialog,"Lanes").performClick());
         checkWindow("lane key",findText(dialog,"Centered"),cc4);
         runOnMainSync(()->findText(dialog,"Road markings").performClick());
@@ -189,8 +201,9 @@ public final class PlayerInstrumentation extends Instrumentation {
         });
         checkWindow("calibration",findText(root,"Save"),cc4);
         checkAccent(findText(root,"Save"));
-        runOnMainSync(()->findText(root,"Cancel").performClick());
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
         checkWindow("content after focus",root,cc4);
+        if(field("calibration")!=null || activity.isFinishing())throw new AssertionError("Back should cancel calibration");
     }
     private void checkAccent(View button){
         if(((TextView)button).getCurrentTextColor()!=android.graphics.Color.WHITE)

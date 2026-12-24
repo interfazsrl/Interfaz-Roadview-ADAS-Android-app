@@ -13,8 +13,10 @@ RoadView uses a light interface with white labels on orange selections. On TEYES
 ## Android
 
 1. Download `Interfaz-RoadView-0.4.12-arm64.apk` from the latest release.
-2. Install it on an ARM64 Android 10 or newer device and allow camera access.
-3. Choose **Camera** or **Video**. Open the hamburger menu for detection, lane, calibration, performance and sign settings.
+2. Install it on an ARM64 device running Android 10 or later. Choose **Camera** and allow access for a live preview, or choose **Video** to open a clip.
+3. Open the menu for detection, lane, calibration, performance and sign settings.
+
+In the 0.5.0 preview, **Video** works without camera access. Open **Menu → Privacy** to see how RoadView handles camera frames, videos and saved annotations.
 
 On a TEYES CC4, tap **Camera ▾** to select a source. Start with **Auto**. Use **Zoom** to crop out the camera housing or **Lens** to keep a wider view on 360 cameras. [Camera setup and sharing](docs/CC4-CAMERA.md).
 

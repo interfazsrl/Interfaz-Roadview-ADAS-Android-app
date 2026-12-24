@@ -23,11 +23,8 @@ if(-not(Test-Path -LiteralPath (Join-Path $root 'ncnn-20261020-android-vulkan\ar
     $ncnn=Get-VerifiedArchive 'https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-android-vulkan.zip' 'ncnn-20261020-android-vulkan.zip' '6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086'
     Expand-Archive -LiteralPath $ncnn -DestinationPath $root -Force
 }
-if(-not(Test-Path -LiteralPath (Join-Path $root 'jni\arm64-v8a\libopencv_java4.so'))) {
-    $opencv=Get-VerifiedArchive 'https://repo.maven.apache.org/maven2/org/opencv/opencv/4.10.0/opencv-4.10.0.aar' 'opencv-4.10.0.zip' 'eb2bdae229c761769d459bd42c991bdcecb4da04f7b54dcb2aa9e2cb1dc68ec0'
-    $expanded=Join-Path $root 'opencv-4.10.0'
-    Expand-Archive -LiteralPath $opencv -DestinationPath $expanded -Force
-    Copy-Item -LiteralPath (Join-Path $expanded 'jni') -Destination $root -Recurse -Force
-    Copy-Item -LiteralPath (Join-Path $expanded 'prefab') -Destination $root -Recurse -Force
-}
+# Extract the headers and binaries together. Older checkouts may still have
+# unversioned jni and prefab folders with 4 KB-aligned libraries.
+$opencv=Get-VerifiedArchive 'https://repo.maven.apache.org/maven2/org/opencv/opencv/4.13.0/opencv-4.13.0.aar' 'opencv-4.13.0.zip' 'a8c9b0929d8d6367bb476320a1f36587db2b57ea18d8f7521ce509514903ca04'
+Expand-Archive -LiteralPath $opencv -DestinationPath (Join-Path $root 'opencv-4.13.0') -Force
 Write-Output 'Native dependencies are ready. Keep their license notices with redistributed binaries.'

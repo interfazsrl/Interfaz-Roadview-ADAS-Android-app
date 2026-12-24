@@ -17,8 +17,9 @@ final class LayerPanel extends Dialog {
     private static final int OPTIONAL=1024|8192|16384|32768;
     private final RoadView host;
     private final IntConsumer update;
-    private final TextView[] directionTabs=new TextView[3],sectionTabs=new TextView[5];
-    private final LinearLayout[] sections=new LinearLayout[5];
+    private static final int PRIVACY=5;
+    private final TextView[] directionTabs=new TextView[3],sectionTabs=new TextView[PRIVACY+1];
+    private final LinearLayout[] sections=new LinearLayout[PRIVACY+1];
     private Switch unknown,crossing,still,profile;
     private ScrollView scroll;
     private int bits;
@@ -52,6 +53,12 @@ final class LayerPanel extends Dialog {
         identity.addView(text("RoadView",19,INK));
         identity.addView(text(host.versionLabel(),12,MUTED));
         header.addView(identity,new LinearLayout.LayoutParams(0,dp(52),1));
+        TextView privacy=sectionTabs[PRIVACY]=text("Privacy",14,ACTION_TEXT);
+        privacy.setGravity(Gravity.CENTER);
+        privacy.setOnClickListener(v->section(PRIVACY));
+        LinearLayout.LayoutParams privacyBounds=new LinearLayout.LayoutParams(dp(88),dp(48));
+        privacyBounds.rightMargin=dp(8);
+        header.addView(privacy,privacyBounds);
         TextView done=text("Done",15,ACTION_TEXT);done.setGravity(Gravity.CENTER);
         done.setBackground(shape(PEACH,12));done.setOnClickListener(v->dismiss());
         header.addView(done,dp(76),dp(48));sheet.addView(header,-1,-2);
@@ -75,6 +82,7 @@ final class LayerPanel extends Dialog {
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         detections(sections[0]);lanes(sections[1]);calibration(sections[2]);performance(sections[3]);signs(sections[4]);
+        privacy(sections[PRIVACY]);
         setContentView(host.usesSystemBars() ? Cc4Layout.wrap(outer) : outer);
         markDirection(mode());section(0);
     }
@@ -93,6 +101,29 @@ final class LayerPanel extends Dialog {
             decorate(sectionTabs[i],i==current);
         }
         scroll.post(()->scroll.scrollTo(0,0));
+    }
+    // The same plain text is used to prepare the public policy page. No web view or network access.
+    private void privacy(LinearLayout body){
+        try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(
+                host.getResources().openRawResource(R.raw.privacy),java.nio.charset.StandardCharsets.UTF_8))){
+            boolean heading=true;
+            String line;
+            while((line=reader.readLine())!=null){
+                if(line.isEmpty()){heading=true;continue;}
+                TextView paragraph=text(line,heading?16:14,heading?INK:MUTED);
+                paragraph.setAccessibilityHeading(heading);
+                paragraph.setPadding(dp(6),dp(heading?10:4),dp(6),dp(4));
+                if(!heading){
+                    paragraph.setTypeface(Typeface.DEFAULT);
+                    paragraph.setLineSpacing(0,1.15f);
+                    paragraph.setTextIsSelectable(true);
+                }
+                body.addView(paragraph,-1,-2);
+                heading=false;
+            }
+        }catch(java.io.IOException e){
+            body.addView(text("Privacy policy unavailable. Reopen settings to try again.",14,INK));
+        }
     }
     private void detections(LinearLayout body){
         heading(body,"VEHICLE DIRECTION");

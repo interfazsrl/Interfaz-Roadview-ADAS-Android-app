@@ -1,0 +1,17 @@
+RoadView privacy policy
+Interfaz SRL · Android app · December 24, 2026
+
+Camera and video
+RoadView analyzes live images and videos on your device to draw road overlays. Camera access is optional. Choose Video to open a file with the system picker. If you grant camera access, RoadView can start the live view when you open the app. You can revoke access in Android Settings.
+
+On a CC4
+RoadView can read a compatible local DVR or receive the front preview from Virtual Cockpit. It checks which camera services are available on your device. The source app or file provider may have its own recording or storage settings.
+
+What stays on the device
+RoadView uses frames in memory and stops the preview when you leave the app. It does not record a video, upload images, sell personal data or send analytics. No account is needed. The app keeps preferences and calibration locally. Clear app storage or uninstall to remove them.
+
+Files you save
+Saving lane markings creates a ZIP in Downloads/RoadView. It contains a frame, your annotations, frame size, time, source type and a grouping identifier based on the camera session or video reference. Images may show people and license plates. Review files before sharing. They can remain after uninstall. Delete them using your file manager.
+
+Contact
+For privacy questions or requests, email sorin.botirla@interfaz.ro. Avoid sending identifiable footage.
