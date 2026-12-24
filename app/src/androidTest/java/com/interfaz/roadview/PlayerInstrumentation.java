@@ -196,6 +196,74 @@ public final class PlayerInstrumentation extends Instrumentation {
         if(((TextView)button).getCurrentTextColor()!=android.graphics.Color.WHITE)
             throw new AssertionError("Expected a white label on the orange button");
     }
+    private static void fingers(View root,long down,int action,float y,float... xs){
+        MotionEvent.PointerProperties[] ids=new MotionEvent.PointerProperties[xs.length];
+        MotionEvent.PointerCoords[] points=new MotionEvent.PointerCoords[xs.length];
+        for(int i=0;i<xs.length;i++){
+            ids[i]=new MotionEvent.PointerProperties();ids[i].id=i;ids[i].toolType=MotionEvent.TOOL_TYPE_FINGER;
+            points[i]=new MotionEvent.PointerCoords();points[i].x=xs[i];points[i].y=y;points[i].pressure=1;
+        }
+        MotionEvent e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,xs.length,ids,points,
+                0,0,1,1,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
+        try{if(!root.dispatchTouchEvent(e))throw new AssertionError("Touch ignored "+action);}
+        finally{e.recycle();}
+    }
+
+    private void framing()throws Exception{
+        ViewGroup root=(ViewGroup)field("root");
+        View preview=(View)field("preview");
+        CameraFraming[] panel={null};
+        CountDownLatch laidOut=new CountDownLatch(1);
+        LensSettings[] live={new LensSettings(85,35,0,0,0,0)},saved={null};
+        runOnMainSync(()->{
+            panel[0]=new CameraFraming(activity,preview,true,live[0],s->live[0]=s,s->saved[0]=s);
+            panel[0].addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->laidOut.countDown());
+            root.addView(panel[0],-1,-1);
+        });
+        try{
+            if(!laidOut.await(5,TimeUnit.SECONDS))throw new AssertionError("Framing layout timed out");
+            java.util.concurrent.FutureTask<Void> verify=new java.util.concurrent.FutureTask<>(()->{
+                CameraFraming editor=panel[0];
+                float w=preview.getWidth(),h=preview.getHeight(),x=preview.getLeft()+w/2,y=preview.getTop()+h/2;
+                if(editor.getWidth()==0 || w==0 || h==0)throw new AssertionError("Missing framing surface");
+                long down=SystemClock.uptimeMillis();
+                int second=1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+                fingers(root,down,MotionEvent.ACTION_DOWN,y,x-.06f*w);
+                fingers(root,down,MotionEvent.ACTION_POINTER_DOWN|second,y,x-.06f*w,x+.06f*w);
+                fingers(root,down,MotionEvent.ACTION_MOVE,y,x-.12f*w,x+.12f*w);
+                fingers(root,down,MotionEvent.ACTION_POINTER_UP|second,y,x-.12f*w,x+.12f*w);
+                fingers(root,down,MotionEvent.ACTION_MOVE,y+.04f*h,x-.04f*w);
+                fingers(root,down,MotionEvent.ACTION_UP,y+.04f*h,x-.04f*w);
+                if(Math.abs(live[0].zoom-2)>.001 || Math.abs(live[0].focusX-.46)>.001 ||
+                        Math.abs(live[0].focusY-.48)>.001)throw new AssertionError("Pinch to one-finger pan");
+                findText(editor,"+").performClick();
+                if(Math.abs(live[0].zoom-2.01)>.001)throw new AssertionError("Zoom increment");
+                findText(editor,"\u2212").performClick();
+                if(Math.abs(live[0].zoom-2)>.001)throw new AssertionError("Zoom decrement");
+                View fit=find(editor,"Keep full frame");
+                fit.performClick();
+                if(live[0].fullFrame)throw new AssertionError("Perspective selection");
+                fit.performClick();
+                if(!live[0].fullFrame || live[0].zoom!=1)throw new AssertionError("Restore full view");
+                findText(editor,"Original").performClick();
+                if(live[0].correction!=0 || live[0].center!=0)throw new AssertionError("Restore original lens");
+                find(editor,"Top right zoom out").performClick();
+                ((SeekBar)find(editor,"Top right adjustment")).setProgress(57);
+                findText(editor,"Done").performClick();
+                if(saved[0]==null || saved[0].topRight!=57 || saved[0].topLeft!=0 || saved[0].bottomRight!=0)
+                    throw new AssertionError("Save individual corner");
+                root.removeView(editor);
+                panel[0]=new CameraFraming(activity,preview,false,LensSettings.ORIGINAL,s->live[0]=s,s->saved[0]=s);
+                root.addView(panel[0],-1,-1);
+                findText(panel[0],"+").performClick();
+                findText(panel[0],"Cancel").performClick();
+                if(saved[0]!=null || find(panel[0],"Fisheye")!=null)throw new AssertionError("Cancel ADAS framing");
+                return null;
+            });
+            runOnMainSync(verify);
+            verify.get();
+        }finally{runOnMainSync(()->root.removeView(panel[0]));}
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();int code=0;
         try{
@@ -203,9 +271,20 @@ public final class PlayerInstrumentation extends Instrumentation {
                 result.putString("result",Cc4DvrRoutingTest.run());
                 finish(0,result);return;
             }
+            if(arguments!=null && "lens".equals(arguments.getString("mode"))){
+                result.putString("result",LensTest.run(getTargetContext()));
+                finish(0,result);return;
+            }
             Intent intent=new Intent().setClassName(getTargetContext(),"com.interfaz.roadview.ReplayTest").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
             if(arguments!=null && arguments.containsKey("fixture"))intent.putExtra("fixture",arguments.getString("fixture"));
             if(arguments!=null && "true".equals(arguments.getString("content")))intent.putExtra("content",true);
+            if(arguments!=null && "framing".equals(arguments.getString("mode"))){
+                intent.putExtra("deviceModel","CC4PRO");
+                activity=(RoadView)startActivitySync(intent);
+                framing();
+                result.putString("result","Camera framing gestures and controls passed");
+                finish(0,result);return;
+            }
             if(arguments!=null && "window".equals(arguments.getString("mode"))){
                 String model=arguments.getString("deviceModel","phone");
                 intent.putExtra("deviceModel",model);

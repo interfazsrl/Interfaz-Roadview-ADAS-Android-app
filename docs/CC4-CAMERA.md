@@ -1,6 +1,6 @@
 # CC4 camera preview
 
-In RoadView 0.4.11, tap **Camera ▾** on a CC4 to change sources. Start with **Auto**. Phones keep the standard Android camera.
+In RoadView 0.4.12, tap **Camera ▾** on a CC4 to change sources. Start with **Auto**. Phones keep the standard Android camera.
 
 | Source | Behavior |
 | --- | --- |
@@ -12,12 +12,14 @@ In RoadView 0.4.11, tap **Camera ▾** on a CC4 to change sources. Start with **
 
 Virtual Cockpit, root and Shizuku are optional. Direct access depends on the unit's DVR service and can interrupt another preview. Manual choices never silently switch to a different camera. If a camera has no signal, select a connected input or return to **Auto**.
 
-## Adjust a surround camera
+## Frame a CC4 camera
 
-Select a 360 input and tap **Lens**. Move the slider to straighten the image. **Original** restores the full fisheye view. **Done** saves the setting separately for that camera. The initial setting is 85%. A stronger correction crops more of the outer view.
+While parked, tap **Zoom** on an ADAS, Auto, Android or shared feed. On a 360 camera tap **Lens**. Pinch to zoom from 1× to 4× and drag with one finger to reposition the image. The **−** and **+** buttons adjust zoom in steps of 0.01×. Use the smallest zoom that hides the camera housing. **Done** saves the view for the selected input. **Cancel** or Back discards the edit. Auto has its own settings.
 
-The GPU applies an approximate equidistant lens model before detection. At 100% the virtual horizontal field of view is about 120° before screen cropping. This is a visual adjustment. It does not calibrate distances or change the factory 360 app. Rear and side driving overlays have not been validated.
+For a 360 camera, start with **Full frame** and 1× to keep the sensor edges. Black margins may be visible around the lens or where the screen and camera have different proportions. **Fisheye** adjusts straightening. **Center** and the four arrow buttons adjust local zoom-out independently. **Original** resets all corrections and zoom. Turn off **Full frame** to use the previous, tighter perspective.
+
+The GPU applies these changes before detection. A secondary cylindrical projection helps the detector recognize nearby cars in wide left and right views (Full frame, up to 1.10×). Its results are mapped back onto the displayed image. This additional inference can lower the detection rate. The view is approximate. It does not calibrate distances or change the factory 360 app or cockpit feed. Check the horizon after reframing. Rear and side driving overlays have not been validated in traffic.
 
 ## Validation
 
-Stationary CC4 Pro tests with DVR 13 covered shared and direct ADAS front, ADAS rear, 360 rear and both sides. The front surround camera was disconnected. Rear captures covered 0%, 85% and 100%. The emulator tests cover source selection, loss of signal, player controls and window layout. These tests do not establish reliability in traffic.
+Tests on a stationary CC4 Pro with DVR 13 included the shared front camera and both sides. The front surround camera was disconnected. On the dedicated emulator, run the instrumentation modes `lens` and `framing` to check GPU sampling, saved settings and touch gestures. These checks do not establish reliability in traffic.

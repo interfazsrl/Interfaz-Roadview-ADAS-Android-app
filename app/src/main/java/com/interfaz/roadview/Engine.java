@@ -21,7 +21,7 @@ final class Engine implements AutoCloseable {
     private int[] signSeconds;
     private static native int draw(long handle, Surface target, ByteBuffer y, ByteBuffer u, ByteBuffer v,
             int sy,int su,int sv,int pu,int pv,int x,int top,int w,int h,int rotation,long ms,float[] metrics,
-            int flags,float referenceX,float horizon,float viewport,boolean checkCamera);
+            int flags,float referenceX,float horizon,float viewport,boolean checkCamera,boolean wideSide);
     private static native int[] capture(long handle);
     int[] snapshot(){return capture(handle);}
     private long handle;
@@ -52,7 +52,7 @@ final class Engine implements AutoCloseable {
     }
     void reset(){clear(handle);}
     int render(Image image,ByteBuffer rgba,int width,int height,Surface target,int rotation,long time,
-               int layers,float referenceX,float horizon,float viewport,boolean checkCamera) {
+               int layers,float referenceX,float horizon,float viewport,boolean checkCamera,boolean wideSide) {
         if(target==null || !target.isValid() || handle==0)return 0;
         int mask=SignSettings.mask(preferences);int[] seconds=SignSettings.durations(preferences);
         if(mask!=signMask || !java.util.Arrays.equals(seconds,signSeconds)){
@@ -62,7 +62,7 @@ final class Engine implements AutoCloseable {
         int rendered;
         if(rgba!=null){
             rendered=draw(handle,target,rgba,null,null,width*4,0,0,0,0,0,0,width,height,
-                    rotation,time,stats,layers,referenceX,horizon,viewport,checkCamera);
+                    rotation,time,stats,layers,referenceX,horizon,viewport,checkCamera,wideSide);
         }else{
             Image.Plane[] p=image.getPlanes();
             if(p.length!=3 || p[0].getPixelStride()!=1)return -1;
@@ -70,7 +70,7 @@ final class Engine implements AutoCloseable {
             rendered=draw(handle,target,p[0].getBuffer().slice(),p[1].getBuffer().slice(),p[2].getBuffer().slice(),
                     p[0].getRowStride(),p[1].getRowStride(),p[2].getRowStride(),
                     p[1].getPixelStride(),p[2].getPixelStride(),r.left,r.top,r.width()&~1,r.height()&~1,
-                    rotation,time,stats,layers,referenceX,horizon,viewport,checkCamera);
+                    rotation,time,stats,layers,referenceX,horizon,viewport,checkCamera,false);
         }
         if(rendered>0 && stats[9]>0)potholeWarningFrames++;
         return rendered;

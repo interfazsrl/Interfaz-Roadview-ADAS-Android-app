@@ -29,10 +29,14 @@ final class CameraSource implements Source {
     private Size fixedSize;
     private String fixedId;
     private boolean useAndroidFallback;
-    private volatile int correction;
-    private int applied;
-    void setCorrection(int value){
-        correction=selected.surround()?Math.max(0,Math.min(100,value)):0;
+    private volatile LensSettings framing;
+    private LensSettings applied;
+    void setFraming(LensSettings value){if(cc4)framing=value;}
+    // Called while the render worker owns the buffer. The next readback
+    // cannot update applied until that worker returns it.
+    boolean wideSide(){
+        return (selected==Cc4Input.LEFT || selected==Cc4Input.RIGHT)
+                && applied.fullFrame && applied.zoom<=1.1f;
     }
     private final Display display;
     private final Handler loop,frames;
@@ -114,7 +118,7 @@ final class CameraSource implements Source {
     CameraSource(Context context, Display display, Handler handler, Sink sink,boolean cc4,Cc4Input selected) {
         this.app=context.getApplicationContext();
         this.selected=cc4?selected:Cc4Input.ANDROID;
-        setCorrection(this.selected.correction(app));
+        applied=framing=cc4?LensSettings.load(app,selected):LensSettings.ORIGINAL;
         this.display=display;
         this.sink=sink;
         cameras=context.getSystemService(CameraManager.class);
@@ -274,10 +278,10 @@ final class CameraSource implements Source {
     private void readLatest(int id,int width,int height){
         pending=false;
         try{
-            int amount=correction;
-            ByteBuffer rgba=texture.read(amount);
-            if(applied!=amount){
-                applied=amount;
+            LensSettings currentFrame=framing;
+            ByteBuffer rgba=texture.read(currentFrame,rotation());
+            if(applied!=currentFrame){
+                applied=currentFrame;
                 frames.post(()->{if(current(id))sink.reset();});
             }
             submittedAt=latchedAt;

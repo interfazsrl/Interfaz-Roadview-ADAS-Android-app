@@ -44,7 +44,7 @@ final class CameraTexture implements AutoCloseable {
     private EGLSurface target=EGL_NO_SURFACE;
     private SurfaceTexture texture;
     private Surface input;
-    private int transform,lens;
+    private int transform,lens,corners,window;
     private boolean closed,pending;
 
     CameraTexture(int width,int height,Handler handler,Runnable onFrame){
@@ -113,18 +113,28 @@ final class CameraTexture implements AutoCloseable {
                 "vec2 dx=transform[0].xy, dy=transform[1].xy;"+
                 "vec2 origin=transform[3].xy+min(dx,vec2(0.))+min(dy,vec2(0.));"+
                 "sensor=p*.5+.5; span=abs(dx)+abs(dy); uv=origin+sensor*span; }");
-        // Inverse mapping from a virtual perspective camera into an
-        // equidistant lens. Measure radii in units of the 16:9 image width.
-        // Zero correction samples the original coordinates exactly.
+        // Inverse sampling in one pass so inference and display always agree.
+        // Full frame pins both ends of each axis. Blend the perspective map
+        // back towards the sensor at the periphery, preserving the outer view.
+        // The extra center and quadrant maps both fix the frame boundaries.
         int fs=shader(GL_FRAGMENT_SHADER,
                 "#extension GL_OES_EGL_image_external : require\n"+
-                "precision mediump float; uniform samplerExternalOES camera; varying mediump vec2 uv;"+
-                "varying mediump vec2 sensor; varying mediump vec2 span; uniform vec4 lens;"+
-                "void main(){ vec2 sampleAt=uv; if(lens.w>0.){"+
-                "vec2 delta=sensor-lens.xy; float r=length(delta*vec2(1.,.5625))/lens.z;"+
-                "float scale=(.240/lens.z)*(r<.002?1.:atan(r)/r);"+
-                "sampleAt+=span*delta*((scale-1.)*lens.w); }"+
-                "gl_FragColor=vec4(texture2D(camera,sampleAt).rgb,1.); }");
+                "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"+
+                "uniform samplerExternalOES camera; varying mediump vec2 uv;"+
+                "varying mediump vec2 sensor; varying mediump vec2 span;"+
+                "uniform vec4 lens, corners; uniform vec3 crop;"+
+                "void main(){ vec2 p=crop.xy+(sensor-.5)*crop.z;"+
+                "if(lens.w>0.){"+
+                " vec2 v=2.*p-1.; vec2 a=v*v;"+
+                " float bell=(1.-a.x)*(1.-a.y); v*=1.+.8*lens.y*bell*bell;"+
+                " vec2 pair=v.y<0.?corners.xy:corners.zw; float c=v.x<0.?pair.x:pair.y;"+
+                " a=v*v; v-=.9*c*a.x*a.y*(sign(v)-v);"+
+                " float r=length(v*vec2(.5,.28125))/.289;"+
+                " float arc=r<.002?1.:atan(r)/r; a=v*v;"+
+                " vec2 wide=1.+(1.2*arc-1.)*(1.-a*a);"+
+                " vec2 factor=mix(vec2((.240/.289)*arc),wide,lens.z);"+
+                " p=.5+.5*v*mix(vec2(1.),factor,lens.x); }"+
+                "gl_FragColor=vec4(texture2D(camera,uv+span*(p-sensor)).rgb,1.); }");
         int program=glCreateProgram();
         glAttachShader(program,vs);
         glAttachShader(program,fs);
@@ -138,6 +148,8 @@ final class CameraTexture implements AutoCloseable {
         glUseProgram(program);
         transform=glGetUniformLocation(program,"transform");
         lens=glGetUniformLocation(program,"lens");
+        corners=glGetUniformLocation(program,"corners");
+        window=glGetUniformLocation(program,"crop");
         glUniform1i(glGetUniformLocation(program,"camera"),0);
         glViewport(0,0,width,height);
         quad.put(new float[]{-1,-1,1,-1,-1,1,1,1}).rewind();
@@ -168,13 +180,22 @@ final class CameraTexture implements AutoCloseable {
     }
 
     /** Top-down tightly packed RGBA. Valid until the next read. */
-    ByteBuffer read(int correction){
+    ByteBuffer read(LensSettings s){return read(s,0);}
+    ByteBuffer read(LensSettings s,int rotation){
         if(closed)throw new IllegalStateException("Camera texture closed");
         texture.getTransformMatrix(matrix);
         glUniformMatrix4fv(transform,1,false,matrix,0);
-        // Nominal equidistant focal length 0.240 widths, virtual 120 degree
-        // horizontal view. This is a preview adjustment, not metric calibration.
-        glUniform4f(lens,.5f,.5f,.289f,correction*.01f);
+        // Camera2 can rotate after readback. Pan remains in display coordinates.
+        float x=s.focusX,y=s.focusY;
+        switch(rotation){
+            case 90: glUniform3f(window,y,1-x,1/s.zoom);break;
+            case 180:glUniform3f(window,1-x,1-y,1/s.zoom);break;
+            case 270:glUniform3f(window,1-y,x,1/s.zoom);break;
+            default: glUniform3f(window,x,y,1/s.zoom);
+        }
+        int total=s.correction+s.center+s.topLeft+s.topRight+s.bottomLeft+s.bottomRight;
+        glUniform4f(lens,s.correction*.01f,s.center*.01f,s.fullFrame?1:0,total>0?1:0);
+        glUniform4f(corners,s.topLeft*.01f,s.topRight*.01f,s.bottomLeft*.01f,s.bottomRight*.01f);
         glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         pixels.clear();
         glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels);

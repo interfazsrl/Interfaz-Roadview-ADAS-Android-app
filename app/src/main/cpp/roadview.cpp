@@ -2,6 +2,7 @@
 #include "signs.h"
 #include "road_damage.h"
 #include "preview.h"
+#include "side_view.h"
 #include <android/native_window_jni.h>
 #include <android/log.h>
 #include <jni.h>
@@ -67,6 +68,7 @@ struct Job {
     Batch capture;
     cv::Mat pixels;
     int epoch=0;
+    bool wideSide=false;
 };
 struct Result {
     Batch batch;
@@ -238,6 +240,7 @@ class Engine {
     std::future<void> done;
     void work(std::string path,int profile,bool wantGpu) {
         bool gpu=false;
+        SideView side;
         try {
 #if defined(__aarch64__) || defined(ROADVIEW_EMULATOR_GPU)
             if(wantGpu) {
@@ -264,13 +267,19 @@ class Engine {
                 result->batch=std::move(job->capture);
                 result->epoch=job->epoch;
                 auto started=Clock::now();
-                try {result->batch.objects=detector->detect(job->pixels,result->batch.gray.size());}
+                auto detect=[&]{
+                    auto& batch=result->batch;
+                    batch.objects=detector->detect(job->pixels,batch.gray.size());
+                    if(job->wideSide)
+                        side.supplement(*detector,job->pixels,batch.gray.size(),batch.time,batch.objects);
+                };
+                try {detect();}
                 catch(const std::exception& e) {
                     if(!gpu)throw;
                     error(e.what());
                     gpu=false;
                     detector=std::make_unique<Detector>(profile,false,path);
-                    result->batch.objects=detector->detect(job->pixels,result->batch.gray.size());
+                    detect();
                 }
                 result->ms=std::chrono::duration<float,std::milli>(Clock::now()-started).count();
                 backend=gpu ? 2:1;
@@ -300,7 +309,7 @@ public:
     CameraHealth health;
     void reset() { health={};lastClean.release();++epoch;tracker.reset();lanes.reset();signTimeline.reset();roadProgress.reset();crossing.reset();damageDisplay.reset();age=0; }
     void configureSigns(int mask,const int* seconds,int count){signTimeline.configure(mask,seconds,count);}
-    void process(cv::Mat& rgba,const cv::Mat& gray,int64_t time,ANativeWindow* window,float* stats,int flags,float referenceX,float horizon,float viewport) {
+    void process(cv::Mat& rgba,const cv::Mat& gray,int64_t time,ANativeWindow* window,float* stats,int flags,float referenceX,float horizon,float viewport,bool wideSide) {
         std::unique_ptr<Result> ready;
         {
             std::lock_guard<std::mutex> lock(guard);
@@ -318,7 +327,7 @@ public:
             // snapshot, so association always uses the correct exposure.
             if(!busy && !completed && backend.load()>=0) {
                 busy=true;
-                queued=std::make_unique<Job>(Job{tracker.snapshot(),rgba,epoch});
+                queued=std::make_unique<Job>(Job{tracker.snapshot(),rgba,epoch,wideSide && (flags&1)});
                 signal.notify_one();
             }
         }
@@ -409,7 +418,7 @@ extern "C" JNIEXPORT jint JNICALL
 Java_com_interfaz_roadview_Engine_draw(JNIEnv* env,jclass,jlong ptr,jobject surface,
         jobject y,jobject u,jobject v,jint sy,jint su,jint sv,jint pu,jint pv,
         jint left,jint top,jint w,jint h,jint rotate,jlong time,jfloatArray dst,jint flags,jfloat referenceX,jfloat horizon,
-        jfloat viewport,jboolean checkCamera) {
+        jfloat viewport,jboolean checkCamera,jboolean wideSide) {
     if(!ptr || !surface || w<16 || h<16 || w>8192 || h>8192 ||
             (left|top|w|h)&1 || left<0 || top<0 || env->GetArrayLength(dst)<11 || !y || (!u!=!v))return -1;
     std::unique_ptr<ANativeWindow,decltype(&ANativeWindow_release)> win(
@@ -462,7 +471,7 @@ Java_com_interfaz_roadview_Engine_draw(JNIEnv* env,jclass,jlong ptr,jobject surf
             cv::rotate(rgba,rgba,dir);
         }
         float metrics[11]{};
-        engine->process(rgba,gray,time,win.get(),metrics,flags,referenceX,horizon,viewport);
+        engine->process(rgba,gray,time,win.get(),metrics,flags,referenceX,horizon,viewport,checkCamera && wideSide);
         env->SetFloatArrayRegion(dst,0,11,metrics);
         return int(metrics[6]);
     } catch(const std::exception& e){error(e.what());return -2;}

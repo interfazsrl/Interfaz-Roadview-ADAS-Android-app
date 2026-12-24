@@ -21,10 +21,6 @@ enum Cc4Input {
     Cc4Input(String title,int index){label=title;channel=index;}
     boolean surround(){return channel>=0 && channel<=3;}
     String lensKey(){return "fisheye."+name();}
-    int correction(Context context){
-        if(!surround())return 0;
-        return Math.max(0,Math.min(100,context.getSharedPreferences("settings",0).getInt(lensKey(),85)));
-    }
     static Cc4Input saved(String value){
         for(Cc4Input input:values())if(input.name().equals(value))return input;
         return AUTO;
