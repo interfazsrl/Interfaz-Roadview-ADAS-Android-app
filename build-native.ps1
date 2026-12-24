@@ -49,7 +49,10 @@ try {
     $arguments=@("--target=${triple}29",'-std=c++17','-fno-rtti','-O3','-fvisibility=hidden',
         '-ffunction-sections','-fdata-sections','-Wall','-Wextra','-Wno-unused-parameter',
         '-fopenmp','-static-openmp','-Wl,-z,max-page-size=16384',
-        "-I$nc\include\ncnn",'-Iapp\src\main\cpp','-isystem',"$opencv\prefab\modules\opencv_java4\include")
+        # Keep compiler diagnostics such as OpenCV's __FILE__ independent of the build machine.
+        "-ffile-prefix-map=$PSScriptRoot=.",
+        "-Itooling\ncnn-20261020-android-vulkan\$Abi\include\ncnn",'-Iapp\src\main\cpp',
+        '-isystem','tooling\opencv-4.14.0\prefab\modules\opencv_java4\include')
     # The local graphics test uses the emulator's host GPU. ARM64 release behavior
     # is unchanged. x86 CPU inference needs a separately compatible ncnn build.
     if($Abi -eq 'x86_64'){$arguments+='-DROADVIEW_EMULATOR_GPU=1'}

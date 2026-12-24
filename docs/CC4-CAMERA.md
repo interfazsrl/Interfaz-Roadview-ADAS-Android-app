@@ -6,6 +6,8 @@ Open **Menu → Camera setup → Assigned sources** and tap **Scan camera source
 
 The camera selector on the main screen lists the available inputs and their saved positions. **Auto** keeps the standard rear camera. Scanning alone leaves the active camera unchanged.
 
+![Two emulated Camera2 sources assigned to front and rear positions](images/camera-assignments.png)
+
 ## CC4 camera preview
 
 Tap **Camera ▾** on a CC4 to change sources. Start with **Auto**. The original profile below remains in use until you save a change. Phones use the standard Android camera.
@@ -35,6 +37,8 @@ Close setup and select **ADAS front** to check the chosen input. If you see the 
 Tap a thumbnail after a scan or select **Viewport adjustment** and choose a source above the live image. **Zoom** includes horizontal and vertical pan. **Lens** adjusts fisheye correction, center and full-frame mode. **Corners** adjusts each corner separately. A phone input using the software YUV fallback has zoom and pan only.
 
 **Save** stores the view for this input. Save before switching inputs or leaving the editor. **Use camera** saves the current adjustments and switches the main view to that camera. On a CC4, assign a position first. **Reset** previews the original framing until you save it.
+
+![Live lens controls on an emulated phone camera](images/camera-lens.png)
 
 While parked, tap **Zoom** on a phone or on an ADAS, Auto, Android or shared feed. On a 360 camera tap **Lens**. Pinch to zoom from 1× to 4× and drag with one finger to reposition the image. The **−** and **+** buttons adjust zoom in steps of 0.01×. Use the smallest zoom that hides the camera housing. **Done** saves the view for the selected position. **Cancel** or Back discards the edit. Auto has its own settings.
 

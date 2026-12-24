@@ -7,7 +7,7 @@ android {
         minSdk 29
         targetSdk 36
         versionCode 17
-        versionName '0.5.0'
+        versionName '0.5.0-test2'
         testInstrumentationRunner 'com.interfaz.roadview.PlayerInstrumentation'
         ndk { abiFilters project.hasProperty('hostTest') ? 'x86_64' : 'arm64-v8a' }
     }

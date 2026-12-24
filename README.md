@@ -4,7 +4,7 @@
 
 RoadView draws tracked vehicles, pedestrians, road boundaries and selected traffic signs over an Android camera or a local video. Lane Lab is its Windows companion for preparing and evaluating lane-training candidates from driving recordings.
 
-**RoadView 0.4.12 for Android and Lane Lab 1.3 for Windows** are available under **Releases**, along with SHA-256 checksums.
+**RoadView 0.5.0-test2** is a preview with camera scanning, per-camera framing and a new settings menu. **RoadView 0.4.12** is the stable Android release. Both include **Lane Lab 1.3** for Windows and SHA-256 checksums.
 
 RoadView uses a light interface with white labels on orange selections. On TEYES CC4 and CC4 Pro, the controls stay below the system bar. Phones keep the full-screen layout.
 
@@ -12,21 +12,23 @@ RoadView uses a light interface with white labels on orange selections. On TEYES
 
 ## Android
 
-1. Download `Interfaz-RoadView-0.4.12-arm64.apk` from the latest release.
+1. Open **Releases**. Choose `Interfaz-RoadView-0.5.0-test2-arm64.apk` to test the new camera controls or `Interfaz-RoadView-0.4.12-arm64.apk` for the stable version.
 2. Install it on an ARM64 device running Android 10 or later. Choose **Camera** and allow access for a live preview, or choose **Video** to open a clip.
-3. Open the menu for detection, lane, calibration, performance and sign settings.
+3. Use the menu to change detection, lane, calibration, performance and sign settings.
 
-In the 0.5.0 preview, **Video** works without camera access. Open **Menu → Privacy** to see how RoadView handles camera frames, videos and saved annotations.
+### Camera setup in 0.5.0-test2
 
-In the preview, open **Menu → Camera setup → Assigned sources** and tap **Scan camera sources**. Next to a thumbnail, choose **Assign to** and save the camera positions you want. Tap the thumbnail to open **Viewport adjustment** for that camera.
+While parked, open **Menu → Camera setup → Assigned sources** and tap **Scan camera sources**. Next to a thumbnail, choose **Assign to** and save the camera positions you want. Tap the thumbnail to open **Viewport adjustment** for that camera.
 
-On a TEYES CC4, start with **Camera ▾ → Auto**. Scan only while parked. [Camera setup and local reports](docs/CC4-CAMERA.md).
+On a TEYES CC4, start with **Camera ▾ → Auto**. See [camera setup and local reports](docs/CC4-CAMERA.md) for missing feeds. The new scanner still needs testing on physical CC4 units.
 
-**Menu → User interface** changes the size, visible controls and auto-hide delay. The starting scale is 90% on phones and up to 110% on CC4. Saved preferences take priority. **About** shows your installed version.
+**Menu → User interface** changes the size, visible controls and auto-hide delay. The starting scale is 90% on phones and up to 110% on CC4. Saved preferences take priority. **About** shows your installed version. **Video** works without camera access. **Menu → Privacy** explains how the app handles your data.
 
 Models run locally without an account, root or a computer. Physical ARM64 devices can use the CPU or Vulkan on supported GPUs.
 
-![RoadView detection settings](docs/images/settings.png)
+![RoadView preview settings in a simulated CC4 window](docs/images/settings-preview.png)
+
+### Detection and playback
 
 - Cars, pedestrians, two-wheelers, trucks and buses have separate display options.
 - Vehicle-direction filtering and lead-vehicle selection are experimental.
