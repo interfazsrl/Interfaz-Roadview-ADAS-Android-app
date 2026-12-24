@@ -50,6 +50,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     private VideoControls player;
     private SharedPreferences prefs;
     private float aspect=16f/9;
+    private volatile float viewport=16f/9;
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private GradientDrawable pill(int fill,int line,float radius) {
         GradientDrawable g=new GradientDrawable();
@@ -89,7 +90,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
     }
     private void layoutUi() {
         root=new FrameLayout(this);
-        root.setBackgroundColor(SHEET);
+        root.setBackgroundColor(Color.BLACK);
         preview=new SurfaceView(this);preview.getHolder().setFormat(PixelFormat.RGBA_8888);
         root.addView(preview,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         preview.getHolder().addCallback(this);
@@ -262,7 +263,9 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         aspect=ratio;
         int w=root.getWidth(),h=root.getHeight();
         if(w==0 || h==0)return;
-        int dw=Math.min(w,Math.round(h*ratio)),dh=Math.min(h,Math.round(w/ratio));
+        viewport=(float)w/h;
+        // Fill only the app window. Keep raw frame coordinates for calibration and inference.
+        int dw=Math.max(w,Math.round(h*ratio)),dh=Math.max(h,Math.round(w/ratio));
         FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)preview.getLayoutParams();
         if(p.width!=dw || p.height!=dh){p.width=dw;p.height=dh;preview.setLayoutParams(p);}
     }
@@ -376,7 +379,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
             try {
                 engine=new Engine(getApplicationContext(),model,acceleration);
                 Source.Sink sink=new Output(token,target);
-                source=clip==null?new CameraSource(getApplicationContext(),display,worker,sink):
+                source=clip==null?new CameraSource(getApplicationContext(),display,worker,sink,useSystemBars):
                         new ClipSource(getApplicationContext(),clip,worker,sink,initial,hold);
                 if(token==generation)source.start();
             } catch(Exception | LinkageError e) {
@@ -405,25 +408,26 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
         @Override public void reset(){
             if(token==generation && engine!=null)engine.reset();
         }
-        @Override public void frame(Image img,int rotation,long ms) {
-            if(token!=generation || !surface.isValid())return;
+        @Override public int frame(Image img,int rotation,long ms) {
+            return render(img,null,0,0,rotation,ms);
+        }
+        @Override public int texture(java.nio.ByteBuffer rgba,int w,int h,int rotation,long ms){
+            return render(null,rgba,w,h,rotation,ms);
+        }
+        private int render(Image img,java.nio.ByteBuffer rgba,int w,int h,int rotation,long ms) {
+            if(token!=generation || !surface.isValid() || engine==null)return 0;
             if(activeEngine!=engine){
                 activeEngine=engine;
                 first=true;frames=detectStart=0;failed=false;
             }
-            Rect r=img.getCropRect();
-            float ratio=rotation%180==0?(float)r.width()/r.height():(float)r.height()/r.width();
-            if(displayRatio!=ratio){displayRatio=ratio;post(()->fit(ratio));}
-            int result=engine.render(img,surface,rotation,ms,layers,referenceX,horizon);
+            int result=engine.render(img,rgba,w,h,surface,rotation,ms,layers,referenceX,horizon,
+                    viewport,useSystemBars && source instanceof CameraSource);
             if(result<=0){
-                if(++errors>=5){
-                    if(source instanceof CameraSource) {
-                        ((CameraSource)source).renderFailed();
-                        first=true;errors=0;
-                    }else if(errors==5)status("Frame unavailable. Retry Video.");
-                }
-                return;
+                if(++errors==5 && source instanceof ClipSource)status("Frame unavailable. Retry Video.");
+                return result;
             }
+            float ratio=engine.stats[10];
+            if(displayRatio!=ratio){displayRatio=ratio;post(()->fit(ratio));}
             if(first || errors>=5){
                 first=false;post(()->{message(null);stats.setText("Loading detector");});
                 since=SystemClock.elapsedRealtime();
@@ -449,6 +453,7 @@ public class RoadView extends Activity implements SurfaceHolder.Callback {
                     Log.i("RoadView",text+" boxes="+(int)s[4]+" age="+(int)s[3]+" flow="+s[5]+" pothole_status="+(int)s[8]+" potholes="+(int)s[9]);
                 frames=0;detectStart=(int)s[2];since=now;
             }
+            return result;
         }
     }
 }

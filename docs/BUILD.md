@@ -26,6 +26,21 @@ For automated video replay, the debug-only `.ReplayTest` activity reads `files/c
 
 Use the GPU backend for x86_64 tests. The packaged ncnn CPU path has a known emulator instruction-set compatibility issue. Emulator throughput does not predict physical-device performance.
 
+### Camera recovery
+
+Start the dedicated AVD with a synthetic rear camera. If it is already running, stop it first. Install the host debug build, grant camera access on this AVD, then run each fault separately.
+
+```powershell
+.\Start-Local-Emulator.ps1 -TestCamera
+adb -s emulator-5564 install -r -t app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5564 shell pm grant com.interfaz.roadview android.permission.CAMERA
+adb -s emulator-5564 shell am start -S -n com.interfaz.roadview/.RecoveryTest --es deviceModel CC4PRO --es fault green
+```
+
+Use `green` for blank green frames, `duplicate` for repeated pixels with advancing timestamps and `stall` to stop all camera callbacks. The debug activity interrupts the stream after seven seconds. Watch the RoadView log for a new camera session, a successful recovery and continuing frames. Confirm that the orientation stays the same and that no invalid green frame appears. Use `--ez continuous true` to run without injecting a fault.
+
+The native test `qa/preview_test.cpp` covers invalid chroma, neutral black, green padding, repeated images and visible sign placement. Check the physical camera separately before reporting hardware results.
+
 ## Native tests
 
 ```powershell

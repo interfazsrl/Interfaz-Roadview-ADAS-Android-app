@@ -6,8 +6,8 @@ android {
         applicationId 'com.interfaz.roadview'
         minSdk 29
         targetSdk 35
-        versionCode 13
-        versionName '0.4.9'
+        versionCode 14
+        versionName '0.4.10'
         testInstrumentationRunner 'com.interfaz.roadview.PlayerInstrumentation'
         ndk { abiFilters project.hasProperty('hostTest') ? 'x86_64' : 'arm64-v8a' }
     }

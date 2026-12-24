@@ -1,6 +1,7 @@
 #include "lanes.h"
 #include "signs.h"
 #include "road_damage.h"
+#include "preview.h"
 #include <android/native_window_jni.h>
 #include <android/log.h>
 #include <jni.h>
@@ -49,7 +50,7 @@ struct Plane {
         const auto size=env->GetDirectBufferCapacity(plane);
         const int64_t start=int64_t(y)*row+int64_t(x)*pixel;
         const int64_t end=start+int64_t(h-1)*row+int64_t(w-1)*pixel+1;
-        if(!p || start<0 || row<w || pixel<1 || pixel>4 || end>size || end<=start)
+        if(!p || start<0 || pixel<1 || pixel>4 || row<(int64_t(x)+w-1)*pixel+1 || end>size || end<=start)
             throw std::runtime_error("Invalid YUV plane");
         bytes=p+start;
     }
@@ -296,9 +297,10 @@ public:
     }
     cv::Mat lastClean;
     int64_t lastPts=0;
-    void reset() { lastClean.release();++epoch;tracker.reset();lanes.reset();signTimeline.reset();roadProgress.reset();crossing.reset();damageDisplay.reset();age=0; }
+    CameraHealth health;
+    void reset() { health={};lastClean.release();++epoch;tracker.reset();lanes.reset();signTimeline.reset();roadProgress.reset();crossing.reset();damageDisplay.reset();age=0; }
     void configureSigns(int mask,const int* seconds,int count){signTimeline.configure(mask,seconds,count);}
-    void process(cv::Mat& rgba,const cv::Mat& gray,int64_t time,ANativeWindow* window,float* stats,int flags,float referenceX,float horizon) {
+    void process(cv::Mat& rgba,const cv::Mat& gray,int64_t time,ANativeWindow* window,float* stats,int flags,float referenceX,float horizon,float viewport) {
         std::unique_ptr<Result> ready;
         {
             std::lock_guard<std::mutex> lock(guard);
@@ -368,15 +370,18 @@ public:
                     signTimeline.leftMarking(lanes.knownBoundary(0),lanes.physicalEdge(0),lanes.stableStyle(0),
                                              lanes.anotherLaneAcrossLeft(gray.rows,time),time);
                     signTimeline.advance(time,progress,lanes.paired(),lanes.bendEvidence(gray.rows));
-                    SignIcons::paint(view,signTimeline.visible(time));
+                    cv::Mat visible=view(visiblePreview(view.size(),viewport));
+                    SignIcons::paint(visible,signTimeline.visible(time));
                 }
-                // Only the Surface buffer has labels. Retain the owned image
-                // by reference so Mark never needs a screenshot or a per-frame copy.
-                lastClean=rgba;lastPts=time;
                 stats[6]=1.f;
             }
         } catch(...) {ANativeWindow_unlockAndPost(window);throw;}
-        ANativeWindow_unlockAndPost(window);
+        if(ANativeWindow_unlockAndPost(window)!=0)stats[6]=0;
+        if(stats[6]>0){
+            // Only a posted buffer advances the player and the editor snapshot.
+            lastClean=rgba;lastPts=time;
+            stats[10]=float(rgba.cols)/rgba.rows;
+        }
     }
 };
 }
@@ -403,28 +408,47 @@ Java_com_interfaz_roadview_Engine_configureSigns(JNIEnv* env,jclass,jlong ptr,ji
 extern "C" JNIEXPORT jint JNICALL
 Java_com_interfaz_roadview_Engine_draw(JNIEnv* env,jclass,jlong ptr,jobject surface,
         jobject y,jobject u,jobject v,jint sy,jint su,jint sv,jint pu,jint pv,
-        jint left,jint top,jint w,jint h,jint rotate,jlong time,jfloatArray dst,jint flags,jfloat referenceX,jfloat horizon) {
+        jint left,jint top,jint w,jint h,jint rotate,jlong time,jfloatArray dst,jint flags,jfloat referenceX,jfloat horizon,
+        jfloat viewport,jboolean checkCamera) {
     if(!ptr || !surface || w<16 || h<16 || w>8192 || h>8192 ||
-            (left|top|w|h)&1 || left<0 || top<0 || env->GetArrayLength(dst)<10)return -1;
+            (left|top|w|h)&1 || left<0 || top<0 || env->GetArrayLength(dst)<11 || !y || (!u!=!v))return -1;
     std::unique_ptr<ANativeWindow,decltype(&ANativeWindow_release)> win(
         ANativeWindow_fromSurface(env,surface),ANativeWindow_release);
     if(!win)return 0;
     try {
-        const Plane py(env,y,sy,1,left,top,w,h);
-        const Plane cb(env,u,su,pu,left/2,top/2,w/2,h/2);
-        const Plane cr(env,v,sv,pv,left/2,top/2,w/2,h/2);
-        cv::Mat raw(h,w,CV_8UC1,py.bytes,sy),rgba;
-        const auto a=reinterpret_cast<uintptr_t>(cb.bytes), b=reinterpret_cast<uintptr_t>(cr.bytes);
-        if(pu==2 && pv==2 && su==sv && su>=w && (a+1==b || b+1==a)) {
-            cv::Mat chroma(h/2,w/2,CV_8UC2,a<b?cb.bytes:cr.bytes,su);
-            cv::cvtColorTwoPlane(raw,chroma,rgba,a<b?cv::COLOR_YUV2RGBA_NV12:cv::COLOR_YUV2RGBA_NV21);
+        auto* engine=reinterpret_cast<Engine*>(ptr);
+        cv::Mat raw,rgba;
+        if(!u){
+            auto* p=env->GetDirectBufferAddress(y);
+            if(!p || sy!=w*4 || env->GetDirectBufferCapacity(y)<int64_t(sy)*h)return -1;
+            // Inference and snapshots outlive the camera's reusable readback buffer.
+            rgba=cv::Mat(h,w,CV_8UC4,p,sy).clone();
         } else {
-            cv::Mat packed(h*3/2,w,CV_8UC1);
-            py.pack(packed.data,w,h);
-            cb.pack(packed.data+w*h,w/2,h/2);
-            cr.pack(packed.data+w*h+w*h/4,w/2,h/2);
-            cv::cvtColor(packed,rgba,cv::COLOR_YUV2RGBA_I420);
+            const Plane py(env,y,sy,1,left,top,w,h);
+            const Plane cb(env,u,su,pu,left/2,top/2,w/2,h/2);
+            const Plane cr(env,v,sv,pv,left/2,top/2,w/2,h/2);
+            raw=cv::Mat(h,w,CV_8UC1,py.bytes,sy);
+            const auto a=reinterpret_cast<uintptr_t>(cb.bytes), b=reinterpret_cast<uintptr_t>(cr.bytes);
+            if(pu==2 && pv==2 && su==sv && su>=w+left && (a+1==b || b+1==a)) {
+                cv::Mat chroma(h/2,w/2,CV_8UC2,a<b?cb.bytes:cr.bytes,su);
+                cv::cvtColorTwoPlane(raw,chroma,rgba,a<b?cv::COLOR_YUV2RGBA_NV12:cv::COLOR_YUV2RGBA_NV21);
+            } else {
+                cv::Mat packed(h*3/2,w,CV_8UC1);
+                py.pack(packed.data,w,h);
+                cb.pack(packed.data+w*h,w/2,h/2);
+                cr.pack(packed.data+w*h+w*h/4,w/2,h/2);
+                cv::cvtColor(packed,rgba,cv::COLOR_YUV2RGBA_I420);
+            }
         }
+        if(checkCamera){
+            int state=engine->health.inspect(rgba);
+            if(state<0)return state;
+        }
+        if(raw.empty() || rgba.cols!=w || rgba.rows!=h){
+            raw.release();
+            cv::cvtColor(rgba,raw,cv::COLOR_RGBA2GRAY);
+        }
+        w=rgba.cols;h=rgba.rows;
         const double base=std::min(1.,640./std::max(w,h));
         cv::Mat gray;
         cv::resize(raw,gray,{},base,base,cv::INTER_LINEAR);
@@ -437,9 +461,9 @@ Java_com_interfaz_roadview_Engine_draw(JNIEnv* env,jclass,jlong ptr,jobject surf
             cv::rotate(gray,gray,dir);
             cv::rotate(rgba,rgba,dir);
         }
-        float metrics[10]{};
-        reinterpret_cast<Engine*>(ptr)->process(rgba,gray,time,win.get(),metrics,flags,referenceX,horizon);
-        env->SetFloatArrayRegion(dst,0,10,metrics);
+        float metrics[11]{};
+        engine->process(rgba,gray,time,win.get(),metrics,flags,referenceX,horizon,viewport);
+        env->SetFloatArrayRegion(dst,0,11,metrics);
         return int(metrics[6]);
     } catch(const std::exception& e){error(e.what());return -2;}
       catch(...){error("Frame conversion failed");return -2;}

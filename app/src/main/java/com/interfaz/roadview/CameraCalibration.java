@@ -8,7 +8,7 @@ import android.view.*;
 import android.widget.*;
 import java.util.function.BiConsumer;
 
-// Transient guides use the actual letterboxed camera rectangle.
+// The preview can extend past the window. Keep calibration in source coordinates.
 final class CameraCalibration extends FrameLayout {
     private float x,y;
     private final View preview;
@@ -41,12 +41,19 @@ final class CameraCalibration extends FrameLayout {
     private final class Guide extends View {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean dragging;
-        Guide(Context c){super(c);setContentDescription("Drag camera center and horizon");}
+        Guide(Context c){
+            super(c);setContentDescription("Drag camera center and horizon");
+            preview.addOnLayoutChangeListener(layout);
+        }
+        private final OnLayoutChangeListener layout=(v,l,t,r,b,ol,ot,or,ob)->invalidate();
+        @Override protected void onDetachedFromWindow(){
+            preview.removeOnLayoutChangeListener(layout);super.onDetachedFromWindow();
+        }
         private RectF image(){
             return new RectF(preview.getLeft(),preview.getTop(),preview.getRight(),preview.getBottom());
         }
         @Override protected void onDraw(Canvas c){
-            RectF r=image();if(r.width()<=0)return;
+            RectF r=image();if(r.width()<=0 || r.height()<=0)return;
             float px=r.left+x*r.width(),py=r.top+y*r.height();
             c.save();c.clipRect(r);p.setColor(ACCENT);p.setStrokeWidth(2.5f);p.setStyle(Paint.Style.STROKE);
             c.drawLine(r.left,py,r.right,py,p);
@@ -62,7 +69,8 @@ final class CameraCalibration extends FrameLayout {
             RectF r=image();
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
                 float px=r.left+x*r.width(),py=r.top+y*r.height();
-                dragging=Math.hypot(e.getX()-px,e.getY()-py)<=80;
+                dragging=r.width()>0 && r.height()>0 && (Math.hypot(e.getX()-px,e.getY()-py)<=80 ||
+                        px<0 || px>getWidth() || py<0 || py>getHeight());
                 if(!dragging)return true;
             }
             if(dragging && (e.getActionMasked()==MotionEvent.ACTION_DOWN || e.getActionMasked()==MotionEvent.ACTION_MOVE)){

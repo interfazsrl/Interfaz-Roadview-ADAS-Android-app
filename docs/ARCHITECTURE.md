@@ -10,6 +10,16 @@ The pothole branch uses an adapted YOLOv8n/ncnn model on a 960 x 288 road crop. 
 
 ## Switches and performance
 
+### Preview and camera recovery
+
+The camera and local video fill the app window with a centered crop. The source aspect ratio is preserved. On CC4 the system bars stay outside this window. Calibration maps through the complete preview rectangle, including its off-screen portions. The detector and lane editor keep the full usable frame. Sign badges are composed within the visible crop.
+
+On CC4 and CC4 Pro, Camera2 starts with the vendor preview defaults and a SurfaceTexture on a dedicated camera thread. A single reusable RGBA buffer feeds the render worker. Native code takes an owned copy for inference. If fresh frames stop or the output is invalid, a new session alternates between texture and YUV capture and can try smaller advertised sizes. Phones keep the original YUV path.
+
+Only a successful surface post counts as a delivered frame. The CC4 checks sample pixels to reject solid green frames and detect a repeated image even when camera timestamps advance. The checks run only on live CC4 input. A completely static, noiseless feed may also trigger a retry. The watchdog cannot recover a blocked camera driver call or supply a missing camera signal.
+
+### Inference
+
 Most object-category switches change display filtering, not the underlying YOLOX classes. Lane processing can stop when both lane boundaries and lead-vehicle selection are disabled. Disabling traffic signs stops new submissions to the sign branch. Disabling potholes stops submissions to their branch. Reduced contention may help throughput, but it does not automatically improve the remaining model's accuracy.
 
 `AI/s` is accepted new vehicle/person detector outputs per second. Preview FPS, sign scans and tracked intermediate frames are not added to this counter. The sign-image review measures only the sign branch, so its scan time must not be interpreted as this UI counter.

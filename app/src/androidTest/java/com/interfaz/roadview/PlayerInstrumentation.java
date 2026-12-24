@@ -157,7 +157,19 @@ public final class PlayerInstrumentation extends Instrumentation {
     private void windowMode(boolean cc4)throws Exception{
         View root=(View)field("root");
         checkWindow("content",root,cc4);
+        View preview=(View)field("preview");
+        long timeout=SystemClock.elapsedRealtime()+12000;
+        while(displayed()<0 && SystemClock.elapsedRealtime()<timeout)waitMs(150);
+        if(displayed()<0)throw new AssertionError("Missing video frame");
         checkWindow("menu button",element("Open RoadView menu"),cc4);
+        runOnMainSync(()->{
+            if(preview.getLeft()>0 || preview.getRight()<root.getWidth() ||
+                    preview.getTop()>0 || preview.getBottom()<root.getHeight() ||
+                    Math.abs(preview.getWidth()*9-preview.getHeight()*16)>16 ||
+                    Math.abs(preview.getLeft()+preview.getRight()-root.getWidth())>1 ||
+                    Math.abs(preview.getTop()+preview.getBottom()-root.getHeight())>1)
+                throw new AssertionError("Expected centered 16:9 video filling the entire app window");
+        });
         LayerPanel[] panel={null};
         int[] flags={131071};
         runOnMainSync(()->{panel[0]=new LayerPanel(activity,flags[0],v->flags[0]=v);panel[0].show();});

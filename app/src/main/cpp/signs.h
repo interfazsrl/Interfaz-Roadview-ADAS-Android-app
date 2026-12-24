@@ -736,6 +736,7 @@ public:
         if(signs.empty())return;
         int size=std::clamp(cvRound(rgba.rows*.10),38,96),gap=std::max(6,size/9);
         if(int(signs.size())*(size+gap)>rgba.cols*.84)size=int(rgba.cols*.84/signs.size())-gap;
+        if(size<12)return;
         int x=(rgba.cols-int(signs.size())*(size+gap)+gap)/2,y=std::max(5,cvRound(rgba.rows*.105));
         for(auto& sign:signs) {
             auto im=icon(sign,size);

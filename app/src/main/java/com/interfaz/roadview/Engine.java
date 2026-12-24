@@ -20,11 +20,12 @@ final class Engine implements AutoCloseable {
     private int signMask=-1;
     private int[] signSeconds;
     private static native int draw(long handle, Surface target, ByteBuffer y, ByteBuffer u, ByteBuffer v,
-            int sy,int su,int sv,int pu,int pv,int x,int top,int w,int h,int rotation,long ms,float[] metrics,int flags,float referenceX,float horizon);
+            int sy,int su,int sv,int pu,int pv,int x,int top,int w,int h,int rotation,long ms,float[] metrics,
+            int flags,float referenceX,float horizon,float viewport,boolean checkCamera);
     private static native int[] capture(long handle);
     int[] snapshot(){return capture(handle);}
     private long handle;
-    final float[] stats=new float[10];
+    final float[] stats=new float[11];
     long potholeWarningFrames;
     private int previousRotation=-1;
 
@@ -50,20 +51,28 @@ final class Engine implements AutoCloseable {
         if(handle==0)throw new IOException("Cannot start detector");
     }
     void reset(){clear(handle);}
-    int render(Image image, Surface target, int rotation, long time,int layers,float referenceX,float horizon) {
+    int render(Image image,ByteBuffer rgba,int width,int height,Surface target,int rotation,long time,
+               int layers,float referenceX,float horizon,float viewport,boolean checkCamera) {
         if(target==null || !target.isValid() || handle==0)return 0;
         int mask=SignSettings.mask(preferences);int[] seconds=SignSettings.durations(preferences);
         if(mask!=signMask || !java.util.Arrays.equals(seconds,signSeconds)){
             configureSigns(handle,mask,seconds);signMask=mask;signSeconds=seconds;
         }
-        Image.Plane[] p=image.getPlanes();
-        if(p.length!=3 || p[0].getPixelStride()!=1)return -1;
-        Rect r=image.getCropRect();
         if(previousRotation!=rotation){reset();previousRotation=rotation;}
-        int rendered=draw(handle,target,p[0].getBuffer().slice(),p[1].getBuffer().slice(),p[2].getBuffer().slice(),
-                p[0].getRowStride(),p[1].getRowStride(),p[2].getRowStride(),
-                p[1].getPixelStride(),p[2].getPixelStride(),r.left,r.top,r.width()&~1,r.height()&~1,rotation,time,stats,layers,referenceX,horizon);
-        if(rendered>=0 && stats[9]>0)potholeWarningFrames++;
+        int rendered;
+        if(rgba!=null){
+            rendered=draw(handle,target,rgba,null,null,width*4,0,0,0,0,0,0,width,height,
+                    rotation,time,stats,layers,referenceX,horizon,viewport,checkCamera);
+        }else{
+            Image.Plane[] p=image.getPlanes();
+            if(p.length!=3 || p[0].getPixelStride()!=1)return -1;
+            Rect r=image.getCropRect();
+            rendered=draw(handle,target,p[0].getBuffer().slice(),p[1].getBuffer().slice(),p[2].getBuffer().slice(),
+                    p[0].getRowStride(),p[1].getRowStride(),p[2].getRowStride(),
+                    p[1].getPixelStride(),p[2].getPixelStride(),r.left,r.top,r.width()&~1,r.height()&~1,
+                    rotation,time,stats,layers,referenceX,horizon,viewport,checkCamera);
+        }
+        if(rendered>0 && stats[9]>0)potholeWarningFrames++;
         return rendered;
     }
     public void close(){if(handle!=0){close(handle);handle=0;}}
